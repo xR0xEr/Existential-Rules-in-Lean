@@ -267,14 +267,6 @@ def fromRegularCore {rules : RuleSet sig} (n step : Nat)
 
 end PeriodicCoreChaseNode
 
-private theorem notActiveOfModel {kb : KnowledgeBase sig} {C : FactSet sig} (hmodel : C.modelsKb kb) :
-    ∀ trg : RTrigger (RestrictedObsolescence sig) kb.rules,
-      ¬ trg.val.active C := by
-  intro trg hactive
-  apply hactive.right
-  change trg.val.satisfied C
-  exact hmodel.right trg.val.rule trg.property trg.val.subs hactive.left
-
 -- NOTE: MAYBE DEF AND NO THEOREM?
 theorem periodicCoreChaseBranchFromPrefixRegularChaseBranch
     {kb : KnowledgeBase sig}
@@ -545,7 +537,7 @@ theorem periodicCoreChaseBranchFromPrefixRegularChaseBranch
           subst pn
           change ¬ trg.val.active lastNode.output
           change ¬ trg.val.active C
-          exact notActiveOfModel hmodel trg
+          exact trg.not_active_of_modelsKb hmodel
       }
       database_first := by
         have hroot : pbranch.head.get hhead =

@@ -7,6 +7,7 @@ module
 
 public import ExistentialRules.AtomsAndRules.RuleSet
 public import ExistentialRules.Triggers.Obsolescence
+public import ExistentialRules.Models.Basic
 
 /-!
 # Ruleset Triggers
@@ -40,6 +41,23 @@ abbrev extend_with_groundTermMapping {rs : RuleSet sig} (trg : RTrigger obs rs) 
 @[simp, grind =]
 theorem val_extend_with_groundTermMapping {rs : RuleSet sig} {trg : RTrigger obs rs} {h : GroundTermMapping sig} :
   (trg.extend_with_groundTermMapping h).val = PreTrigger.extend_with_groundTermMapping trg.val h := rfl
+
+theorem not_active_of_modelsRules
+    {rules : RuleSet sig} {C : FactSet sig}
+    (trg : RTrigger (RestrictedObsolescence sig) rules)
+    (hmodels : C.modelsRules rules) :
+    ¬ trg.val.active C := by
+  intro hactive
+  apply hactive.right
+  change trg.val.satisfied C
+  exact hmodels trg.val.rule trg.property trg.val.subs hactive.left
+
+theorem not_active_of_modelsKb
+    {kb : KnowledgeBase sig } {C : FactSet sig}
+    (trg : RTrigger (RestrictedObsolescence sig) kb.rules)
+    (hmodels : C.modelsKb kb) :
+    ¬ trg.val.active C := by
+  exact trg.not_active_of_modelsRules hmodels.right
 
 end RTrigger
 
