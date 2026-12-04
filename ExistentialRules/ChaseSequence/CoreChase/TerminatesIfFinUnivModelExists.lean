@@ -21,110 +21,8 @@ THIS IS EXTREMELY PRELIMINARY. A lot of things are still open here.
 -/
 
 variable {sig : Signature} [DecidableEq sig.P] [DecidableEq sig.C] [DecidableEq sig.V]
-
-namespace CoreChaseBranch
-
 variable {kb : KnowledgeBase sig}
 
-/-! The initial core chase node contains exactly the database. --/
-/-! def initialNode (kb : KnowledgeBase sig) : CoreChaseNode kb.rules where
-  facts := kb.db.toFactSet
-  origin := none
-  facts_contain_origin_result := by
-    intro orig h
-    simp at h
-  core := kb.db.toFactSet
-  isWeakCore := kb.db.isWeakCore
-  homSubset := FactSet.homSubset_refl
-
-/-- Form the next core node from a trigger, a chosen head, and a finite current core.
-The trigger still needs to be proved active when this node is used in a chase branch. -/
-noncomputable def nextCoreNode
-    (prev : CoreChaseNode kb.rules)
-    (trg : RTrigger (RestrictedObsolescence sig) kb.rules)
-    (i : Fin trg.val.rule.head.length)
-    (prev_fin : prev.core.finite) : CoreChaseNode kb.rules := by
-  let newFacts : FactSet sig := prev.core ∪ (trg.val.mapped_head[i.val]).toSet
-  have newFacts_fin : newFacts.finite := by
-    apply Set.union_finite_of_both_finite prev_fin
-    exact List.finite_toSet (trg.val.mapped_head[i.val])
-  let wc := Classical.choose (newFacts.exists_weak_core_for_set_of_finite newFacts_fin)
-  have wc_props := Classical.choose_spec (newFacts.exists_weak_core_for_set_of_finite newFacts_fin)
-  exact {
-    facts := newFacts
-    origin := some ⟨trg, i⟩
-    facts_contain_origin_result := by
-      intro orig orig_mem
-      simp only [Option.mem_def, Option.some_inj] at orig_mem
-      subst orig
-      intro f h
-      exact Or.inr h
-    core := wc
-    isWeakCore := wc_props.left
-    homSubset := wc_props.right
-  }
-
-/-- The node built above has the successor relation required by a chase skeleton. -/
-theorem nextCoreNode_succ
-    (prev : CoreChaseNode kb.rules)
-    (trg : RTrigger (RestrictedObsolescence sig) kb.rules)
-    (i : Fin trg.val.rule.head.length)
-    (prev_fin : prev.core.finite) :
-    CoreChaseNode.coreChaseNodeInstance.succ prev (nextCoreNode prev trg i prev_fin) := by
-  unfold ChaseNode.succ
-  change ∃ h : (nextCoreNode prev trg i prev_fin).origin.isSome,
-    (nextCoreNode prev trg i prev_fin).facts =
-      prev.core ∪ (CoreChaseNode.coreChaseNodeInstance.origin_result (nextCoreNode prev trg i prev_fin) h).toSet
-  refine ⟨by simp [nextCoreNode], ?_⟩
-  rfl--/
-
-theorem exTerminatingCoreChaseBranchIfExTerminatingChaseBranch (scb : RegularChaseBranch (RestrictedObsolescence sig) kb) (scb_term : scb.terminates) :
-    ∃ (ccb : CoreChaseBranch kb), ccb.terminates := by
-  -- the idea would be to build the core chase branch directly from the restricted chase branch by dropping the nodes whose triggers are no longer active after core computation; the construction is not trivial though
-  let R := scb.result
-  have R_fin : R.finite := (scb.terminates_iff_result_finite).mp scb_term
-  rcases R_fin with ⟨R_list, _, R_eq⟩
-
-  rcases RegularChaseDerivationSkeleton.facts_mem_some_node_of_mem_result (R_list) (by
-    change R_list.toSet ⊆ R; intro f f_mem; rw [List.mem_toSet] at f_mem; exact (R_eq f).mp f_mem)
-  with ⟨last, last_mem, R_list_sub_last⟩
-
-  have R_last_eq : last.facts = R := by
-    apply Set.ext; intro e
-    have R_list_R_eq : R_list.toSet = R := by
-      apply Set.ext
-      intro e
-      simpa [List.mem_toSet] using (R_eq e)
-    constructor
-    . have last_sub_R : last.facts ⊆ R := by
-        exact RegularChaseDerivationSkeleton.facts_node_subset_result last last_mem
-      apply Set.mem_of_subset_of_mem; exact last_sub_R
-    . have R_sub_last : R ⊆ last.facts := by rwa [← R_list_R_eq]
-      apply Set.mem_of_subset_of_mem; exact R_sub_last
-
-  obtain ⟨m, hm⟩ := ChaseDerivationSkeleton.mem_iff.mp last_mem
-
-  have R_mod : R.modelsKb kb := scb.result_models_kb
-  let sourceNodes := scb.branch.toList_of_finite scb_term
-  have sourceNodes_ne_nil : sourceNodes ≠ [] := by
-    intro h
-    have branch_empty : scb.branch = PossiblyInfiniteList.empty :=
-      (PossiblyInfiniteList.toList_of_finite_empty_iff (l := scb.branch) (fin := scb_term)).mp h
-    have hhead : scb.branch.head.isSome := scb.isSome_head
-    simp [branch_empty] at hhead
-
-  -- by_cases
-  -- let start : CoreChaseNode kb.rules := initialNode kb
-  sorry
-
-theorem existsNonTerminatingChaseBranchIfExistsNonTerminatingCoreChaseBranch (ccb : CoreChaseBranch kb) (ccb_term : ¬ ccb.terminates) :
-    ∃ (scb : RegularChaseBranch (RestrictedObsolescence sig) kb), ¬ scb.terminates := by
-
-
-  sorry
-
-
-end CoreChaseBranch
 
 structure PeriodicCoreChaseNode (rules : RuleSet sig) (n : Nat) where
   facts : FactSet sig
@@ -140,7 +38,6 @@ structure PeriodicCoreChaseNode (rules : RuleSet sig) (n : Nat) where
 namespace PeriodicCoreChaseNode
 
 variable {rules : RuleSet sig} {n : Nat}
-variable {kb : KnowledgeBase sig}
 
 instance periodicCoreChaseNodeInstance :
     ChaseNode (PeriodicCoreChaseNode rules n) (RestrictedObsolescence sig) rules where
@@ -167,23 +64,92 @@ structure PeriodicCoreChaseBranch (kb : KnowledgeBase sig) (n : Nat)
       ∀ before ∈ b2.head, ∀ after ∈ b2.tail.head,
         after.step = before.step + 1
 
-def FactSet.Isomorphic (A B : FactSet sig) : Prop :=
-  ∃ h : GroundTermMapping sig,
-    h.isHomomorphism A B ∧
-    h.strong A.terms A B ∧
-    Function.injectiveSet h A.terms ∧
-    Function.surjectiveSet h A.terms B.terms
+namespace PeriodicCoreChaseBranch
 
-theorem existsCoreChaseBranchOfPeriodicCoreChaseBranch_iso
-    {kb : KnowledgeBase sig} (n : Nat)
-    (pccb : PeriodicCoreChaseBranch kb n) :
-    ∃ ccb : CoreChaseBranch kb,
-      ∀ (k : Nat) (pnode : PeriodicCoreChaseNode kb.rules n),
-        pccb.branch.get? (k * n) = some pnode →
-        ∃ (j : Nat) (cnode : CoreChaseNode kb.rules),
-          ccb.branch.get? j = some cnode ∧
-          pnode.output.Isomorphic cnode.core := by
+theorem last_core {pccb : PeriodicCoreChaseBranch kb n} (term : pccb.terminates) (last_step : (pccb.last term).step = n) :
+    (pccb.last term).output.isWeakCore := by
+  apply (pccb.last term).isWeakCore
+  rw [last_step]
+  exact ⟨pccb.period_pos, Nat.mod_self n⟩
+
+end PeriodicCoreChaseBranch
+
+
+theorem existsTermCoreChaseBranchOfTermPeriodicCoreChaseBranch (pccb : PeriodicCoreChaseBranch kb n) (pccb_term : pccb.terminates) (hlast_step : (pccb.last pccb_term).step = n) :
+    ∃ (ccb : CoreChaseBranch kb), ccb.terminates := by
+  let last := pccb.last pccb_term
+  have last_core : last.output.isWeakCore := pccb.last_core pccb_term hlast_step
+  have last_mem : last ∈ pccb.toChaseDerivationSkeleton :=
+    pccb.last_mem pccb_term
+  have facts_finite_of_mem (node : pccb.toChaseDerivationSkeleton.Node) :
+      node.val.facts.finite := by
+    induction node using ChaseDerivationSkeleton.mem_rec with
+    | head =>
+        change pccb.head.facts.finite
+        have hdb := pccb.database_first.left
+        change pccb.head.facts = kb.db.toFactSet.val at hdb
+        rw [hdb]
+        exact kb.db.toFactSet.property.left
+    | step cd2 suffix ih next next_mem =>
+        change (PeriodicCoreChaseNode.periodicCoreChaseNodeInstance.ingoingFacts next).finite
+        rw [cd2.facts_next next_mem]
+        apply Set.union_finite_of_both_finite
+        · exact Set.finite_of_subset_finite ih cd2.head.homSubset.left
+        · exact List.finite_toSet _
+  have last_facts_finite : last.facts.finite :=
+    facts_finite_of_mem ⟨last, last_mem⟩
+  have last_output_finite : last.output.finite :=
+    Set.finite_of_subset_finite last_facts_finite last.homSubset.left
+  have last_strong_core : last.output.isStrongCore :=
+    last.output.isStrongCore_of_isWeakCore_of_finite
+      last_core last_output_finite
+  have last_models_rules : last.output.modelsRules kb.rules := by
+    intro r r_mem subs subs_loaded
+    let trg : Trigger (RestrictedObsolescence sig) := ⟨r, subs⟩
+    have trg_loaded : trg.loaded last.output := subs_loaded
+    apply (RestrictedObsolescence sig).cond_implies_trg_is_satisfied (trg := trg)
+    apply Classical.byContradiction
+    intro contra
+    have hinactive := pccb.trg_inactive_for_last pccb_term ⟨trg, r_mem⟩
+    exact hinactive ⟨trg_loaded, contra⟩
+  have db_mem_of_mem (node : pccb.toChaseDerivationSkeleton.Node) :
+      kb.db.toFactSet.val ⊆ node.val.output := by
+    induction node using ChaseDerivationSkeleton.mem_rec with
+    | head =>
+        have hdb := pccb.database_first.right.left
+        change pccb.head.output = kb.db.toFactSet.val at hdb
+        rw [hdb]
+        exact Set.subset_refl
+    | step cd2 suffix ih next next_mem =>
+        intro f f_mem
+        obtain ⟨h, h_hom⟩ := next.homSubset.right
+        have f_in_facts : f ∈ next.facts := by
+          change f ∈ PeriodicCoreChaseNode.periodicCoreChaseNodeInstance.ingoingFacts next
+          rw [cd2.facts_next next_mem]
+          exact Or.inl (ih f f_mem)
+        apply h_hom.right
+        rw [GroundTermMapping.mem_applyFactSet]
+        refine ⟨f, f_in_facts, ?_⟩
+        apply Eq.symm
+        apply h.applyFact_eq_self_of_isIdOnConstants_of_isFunctionFree
+        · exact h_hom.left
+        · exact kb.db.toFactSet.property.right f f_mem
+  have last_model : last.output.modelsKb kb :=
+    ⟨db_mem_of_mem ⟨last, last_mem⟩, last_models_rules⟩
+  -- It remains to construct finitely many valid core chase steps ending in a model.
+  -- Such an intermediate sequence need not be fair until its final node is reached.
   sorry
+
+-- theorem existsCoreChaseBranchOfPeriodicCoreChaseBranch_iso
+--     {kb : KnowledgeBase sig} (n : Nat)
+--     (pccb : PeriodicCoreChaseBranch kb n) :
+--     ∃ ccb : CoreChaseBranch kb,
+--       ∀ (k : Nat) (pnode : PeriodicCoreChaseNode kb.rules n),
+--         pccb.branch.get? (k * n) = some pnode →
+--         ∃ (j : Nat) (cnode : CoreChaseNode kb.rules) (iso : GroundTermMapping sig),
+--           iso.isIsomorphism pnode.output cnode.core ∧
+--           ccb.branch.get? j = some cnode := by
+--   sorry
 
 namespace PeriodicCoreChaseNode
 
@@ -241,9 +207,10 @@ theorem periodicCoreChaseBranchFromPrefixRegularChaseBranch
     (C : FactSet sig) (hcore : C.isWeakCore ∧ C.homSubset node.facts)
     (hmodel : C.modelsKb kb) :
     ∃ pccb : PeriodicCoreChaseBranch kb m,
-      pccb.terminates ∧
-      ∃ pnode : PeriodicCoreChaseNode kb.rules m,
-        pccb.branch.get? m = some pnode ∧ pnode.output = C := by
+      ∃ pccb_term : pccb.terminates,
+        (pccb.last pccb_term).step = m ∧
+        ∃ pnode : PeriodicCoreChaseNode kb.rules m,
+          pccb.branch.get? m = some pnode ∧ pnode.output = C := by
 
   let lastNode : PeriodicCoreChaseNode kb.rules m :=
     PeriodicCoreChaseNode.fromRegularCore m m node ⟨hm_pos, Nat.mod_self m⟩ C hcore.1 hcore.2
@@ -537,15 +504,196 @@ theorem periodicCoreChaseBranchFromPrefixRegularChaseBranch
           Option.mem_def] using hafter
       rw [step_at i before hb, step_at (i + 1) after ha]
   }
-  refine ⟨pccb, ?_, ?_⟩
-  change pbranch.finite
-  exact PossiblyInfiniteList.finite_from_list
-  refine ⟨lastNode, ?_, rfl⟩
+  have pccb_term : pccb.terminates := by
+    change pbranch.finite
+    exact PossiblyInfiniteList.finite_from_list
+  have pccb_last_step : (pccb.last pccb_term).step = m := by
+    have last_eq : pccb.last pccb_term = lastNode := by
+      change (pbranch.toList_of_finite pccb_term).getLast _ = lastNode
+      simp [pbranch, pnodes]
+    rw [last_eq]
+    rfl
+  refine ⟨pccb, pccb_term, pccb_last_step, lastNode, ?_, rfl⟩
   simpa [pccb, skel] using periodic_last
 
 namespace CoreChaseBranch
 
-variable {kb : KnowledgeBase sig}
+-- Form the next core node from a trigger, a chosen head, and a finite current core.
+-- The trigger still needs to be proved active when this node is used in a chase branch. -/
+-- noncomputable def nextCoreNode
+--     (prev : CoreChaseNode kb.rules)
+--     (trg : RTrigger (RestrictedObsolescence sig) kb.rules)
+--     (i : Fin trg.val.rule.head.length)
+--     (prev_fin : prev.core.finite) : CoreChaseNode kb.rules := by
+--   let newFacts : FactSet sig := prev.core ∪ (trg.val.mapped_head[i.val]).toSet
+--   have newFacts_fin : newFacts.finite := by
+--     apply Set.union_finite_of_both_finite prev_fin
+--     exact List.finite_toSet (trg.val.mapped_head[i.val])
+--   let wc := Classical.choose (newFacts.exists_weak_core_for_set_of_finite newFacts_fin)
+--   have wc_props := Classical.choose_spec (newFacts.exists_weak_core_for_set_of_finite newFacts_fin)
+--   exact {
+--     facts := newFacts
+--     origin := some ⟨trg, i⟩
+--     facts_contain_origin_result := by
+--       intro orig orig_mem
+--       simp only [Option.mem_def, Option.some_inj] at orig_mem
+--       subst orig
+--       intro f h
+--       exact Or.inr h
+--     core := wc
+--     isWeakCore := wc_props.left
+--     homSubset := wc_props.right
+--   }
+
+-- The node built above has the successor relation required by a chase skeleton. -/
+-- theorem nextCoreNode_succ
+--     (prev : CoreChaseNode kb.rules)
+--     (trg : RTrigger (RestrictedObsolescence sig) kb.rules)
+--     (i : Fin trg.val.rule.head.length)
+--     (prev_fin : prev.core.finite) :
+--     CoreChaseNode.coreChaseNodeInstance.succ prev (nextCoreNode prev trg i prev_fin) := by
+--   unfold ChaseNode.succ
+--   change ∃ h : (nextCoreNode prev trg i prev_fin).origin.isSome,
+--     (nextCoreNode prev trg i prev_fin).facts =
+--       prev.core ∪ (CoreChaseNode.coreChaseNodeInstance.origin_result (nextCoreNode prev trg i prev_fin) h).toSet
+--   refine ⟨by simp [nextCoreNode], ?_⟩
+--   rfl
+
+/-- The initial core chase node contains exactly the database. --/
+def initialNode (kb : KnowledgeBase sig) : CoreChaseNode kb.rules where
+  facts := kb.db.toFactSet
+  origin := none
+  facts_contain_origin_result := by
+    intro orig h
+    simp at h
+  core := kb.db.toFactSet
+  isWeakCore := kb.db.isWeakCore
+  homSubset := FactSet.homSubset_refl
+
+/-- If the database already models the knowledge base, the initial node alone is a core chase branch. -/
+def initialCoreChaseBranch (kb : KnowledgeBase sig)
+    (db_model : kb.db.toFactSet.val.modelsKb kb) : CoreChaseBranch kb := by
+  let start := initialNode kb
+  let branch := PossiblyInfiniteList.from_list [start]
+  have hhead : branch.head.isSome := by
+    simp [branch, PossiblyInfiniteList.head_eq]
+  have no_next_of_suffix (b2 : PossiblyInfiniteList (CoreChaseNode kb.rules))
+      (hsuf : b2 <:+ branch) : b2.tail.head = none := by
+    obtain ⟨i, hi⟩ := PossiblyInfiniteList.IsSuffix_iff.mp hsuf
+    rw [← hi, PossiblyInfiniteList.tail_drop, PossiblyInfiniteList.head_drop]
+    simp [branch]
+  have only_start : ∀ node ∈ branch, node = start := by
+    intro node hnode
+    obtain ⟨i, hi⟩ := PossiblyInfiniteList.mem_iff.mp hnode
+    cases i with
+    | zero => simpa [branch] using hi.symm
+    | succ i => simp [branch] at hi
+  let skel : ChaseDerivationSkeleton (CoreChaseNode kb.rules)
+      (RestrictedObsolescence sig) kb.rules := {
+    branch := branch
+    isSome_head := hhead
+    triggers_exist := by
+      intro b2 hsuf before hbefore after hafter
+      rw [no_next_of_suffix b2 hsuf] at hafter
+      simp at hafter
+  }
+  exact {
+    toChaseDerivation := {
+      toChaseDerivationSkeleton := skel
+      triggers_active := by
+        intro cd2 hsuf next hnext
+        have hnone : cd2.next = none := no_next_of_suffix cd2.branch hsuf
+        rw [hnone] at hnext
+        simp at hnext
+      fairness := by
+        intro trg
+        refine ⟨skel, PossiblyInfiniteList.IsSuffix_refl, ?_⟩
+        intro node hnode
+        have heq : node = start := only_start node hnode
+        subst node
+        change ¬ trg.val.active kb.db.toFactSet
+        intro hactive
+        apply hactive.right
+        change trg.val.satisfied kb.db.toFactSet
+        exact db_model.right trg.val.rule trg.property trg.val.subs hactive.left
+    }
+    database_first := by
+      have hroot : branch.head.get hhead = start := by
+        simp [branch, PossiblyInfiniteList.head_eq]
+      change (branch.head.get hhead).facts = kb.db.toFactSet ∧
+        (branch.head.get hhead).core = kb.db.toFactSet ∧
+        (branch.head.get hhead).origin = none
+      rw [hroot]
+      exact ⟨rfl, rfl, rfl⟩
+  }
+
+/-- The branch consisting only of the initial node terminates. -/
+theorem initialCoreChaseBranch_terminates (kb : KnowledgeBase sig)
+    (db_model : kb.db.toFactSet.val.modelsKb kb) :
+    (initialCoreChaseBranch kb db_model).terminates := by
+  exact PossiblyInfiniteList.finite_from_list
+
+theorem existsTerminatingCoreChaseBranchIfExistsTerminatingChaseBranch (scb : RegularChaseBranch (RestrictedObsolescence sig) kb) (scb_term : scb.terminates) :
+    ∃ (ccb : CoreChaseBranch kb), ccb.terminates := by
+  -- the idea would be to build the core chase branch directly from the restricted chase branch by dropping the nodes whose triggers are no longer active after core computation; the construction is not trivial though
+  let R := scb.result
+  have R_fin : R.finite := (scb.terminates_iff_result_finite).mp scb_term
+  rcases R_fin with ⟨R_list, _, R_eq⟩
+
+  let last := scb.last scb_term
+  have last_mem : last ∈ scb.toChaseDerivationSkeleton :=
+    scb.last_mem scb_term
+  have R_last_eq : last.facts = R :=
+    (RegularChaseDerivationSkeleton.result_eq_facts_last scb_term).symm
+
+  obtain ⟨m, hm⟩ := ChaseDerivationSkeleton.mem_iff.mp last_mem
+
+  have R_mod : R.modelsKb kb := scb.result_models_kb
+
+  have scb_non_empty : scb.branch ≠ PossiblyInfiniteList.empty := by
+    intro hempty
+    have hhead : scb.branch.head.isSome := scb.isSome_head
+    simp [hempty] at hhead
+
+  by_cases m_zero : m = 0
+  . subst m
+    have hlast : scb.head = last := by
+      change scb.branch.head.get scb.isSome_head = last
+      simp [PossiblyInfiniteList.head_eq, hm]
+
+    have hdb : kb.db.toFactSet.val.modelsKb kb := by
+      have hdb_eq : kb.db.toFactSet.val = R := by
+        calc
+          kb.db.toFactSet.val = scb.head.facts := scb.database_first.left.symm
+          _ = last.facts := by rw [hlast]
+          _ = R := R_last_eq
+      rw [hdb_eq]
+      exact R_mod
+
+    exact ⟨initialCoreChaseBranch kb hdb,
+      initialCoreChaseBranch_terminates kb hdb⟩
+  . have m_gt_zero : m > 0 := by omega
+
+    have last_fin : last.facts.finite :=
+      scb.facts_finite_of_mem ⟨last, last_mem⟩
+    obtain ⟨C, hC⟩ :=
+      last.facts.exists_weak_core_for_set_of_finite last_fin
+
+    have C_model : C.modelsKb kb := by
+      apply FactSet.strong_core_of_model_is_model R R_mod C
+      · simpa [R_last_eq] using hC.right
+      · apply C.isStrongCore_of_isWeakCore_of_finite hC.left
+        exact Set.finite_of_subset_finite last_fin hC.right.left
+
+    obtain ⟨pccb, pccb_term, pccb_last_step, _, _, _⟩ :=
+      periodicCoreChaseBranchFromPrefixRegularChaseBranch
+        scb m hm m_gt_zero C hC C_model
+    exact existsTermCoreChaseBranchOfTermPeriodicCoreChaseBranch
+      pccb pccb_term pccb_last_step
+
+theorem existsNonTerminatingChaseBranchIfExistsNonTerminatingCoreChaseBranch (ccb : CoreChaseBranch kb) (ccb_term : ¬ ccb.terminates) :
+    ∃ (scb : RegularChaseBranch (RestrictedObsolescence sig) kb), ¬ scb.terminates := by
+  sorry
 
 public theorem exTerminatingCoreChaseBranchIfExFiniteUniversalModel (ccb : CoreChaseBranch kb) (kb_det : kb.isDeterministic) :
     (∃ (fs : FactSet sig), fs.finite ∧ fs.universallyModelsKb kb) → ccb.terminates := by
