@@ -46,60 +46,136 @@ instance periodicCoreChaseNodeInstance :
   origin := PeriodicCoreChaseNode.origin
   facts_contain_origin_result := PeriodicCoreChaseNode.facts_contain_origin_result
 
--- NOTE: maybe not needed
--- theorem ingoingFacts_eq {n : Nat} {node : PeriodicCoreChaseNode rules n} : periodicCoreChaseNodeInstance.ingoingFacts node = node.facts := by rfl
--- theorem outgoingFacts_eq {n : Nat} {node : PeriodicCoreChaseNode rules n} : periodicCoreChaseNodeInstance.outgoingFacts node = node.output := by rfl
+theorem ingoingFacts_eq {n : Nat} {node : PeriodicCoreChaseNode rules n} : periodicCoreChaseNodeInstance.ingoingFacts node = node.facts := by rfl
+theorem outgoingFacts_eq {n : Nat} {node : PeriodicCoreChaseNode rules n} : periodicCoreChaseNodeInstance.outgoingFacts node = node.output := by rfl
+
+/-- The `CoreChaseNode` has the `ChaseNode.out_sub_in` property. -/
+theorem out_sub_in : periodicCoreChaseNodeInstance.out_sub_in (N := PeriodicCoreChaseNode rules n) := by
+  intro node f; rw [ingoingFacts_eq, outgoingFacts_eq]; exact node.homSubset.left f
 
 end PeriodicCoreChaseNode
 
--- NOTE: maybe not needed
--- abbrev PeriodicCoreChaseDerivation (rules : RuleSet sig) (n : Nat) := ChaseDerivation (PeriodicCoreChaseNode rules n) (RestrictedObsolescence sig) rules
-structure PeriodicCoreChaseBranch (kb : KnowledgeBase sig) (n : Nat)
-    extends ChaseBranch (PeriodicCoreChaseNode kb.rules n)
-      (RestrictedObsolescence sig) kb where
+/-- A periodic core chase skeleton with a positive period and consecutive step numbers. -/
+structure PeriodicCoreChaseDerivationSkeleton (rules : RuleSet sig) (n : Nat)
+    extends ChaseDerivationSkeleton (PeriodicCoreChaseNode rules n)
+      (RestrictedObsolescence sig) rules where
   period_pos : 0 < n
-  initial_step : toChaseBranch.head.step = 0
   step_succ :
-    ∀ b2, b2 <:+ toChaseBranch.branch →
+    ∀ b2, b2 <:+ toChaseDerivationSkeleton.branch →
       ∀ before ∈ b2.head, ∀ after ∈ b2.tail.head,
         after.step = before.step + 1
 
+/-- A fair periodic core chase derivation with active triggers. -/
+structure PeriodicCoreChaseDerivation (rules : RuleSet sig) (n : Nat)
+    extends ChaseDerivation (PeriodicCoreChaseNode rules n)
+      (RestrictedObsolescence sig) rules,
+      PeriodicCoreChaseDerivationSkeleton rules n
+
+/-- A periodic core chase branch starting at step zero on the database. -/
+structure PeriodicCoreChaseBranch (kb : KnowledgeBase sig) (n : Nat)
+    extends ChaseBranch (PeriodicCoreChaseNode kb.rules n)
+      (RestrictedObsolescence sig) kb,
+      PeriodicCoreChaseDerivation kb.rules n where
+  initial_step : toChaseBranch.head.step = 0
+
+namespace PeriodicCoreChaseDerivationSkeleton
+
+variable {rules : RuleSet sig} {n : Nat}
+
+/-- The last output is a weak core if a terminating skeleton ends at its period. -/
+theorem last_core {pccds : PeriodicCoreChaseDerivationSkeleton rules n}
+    (term : pccds.terminates) (last_step : (pccds.last term).step = n) :
+    (pccds.last term).output.isWeakCore := by
+  apply (pccds.last term).isWeakCore
+  rw [last_step]
+  exact ⟨pccds.period_pos, Nat.mod_self n⟩
+
+end PeriodicCoreChaseDerivationSkeleton
+
+section FinitenessOfFactSets
+
+/-!
+## Finiteness of FactSets in the Periodic Core Chase
+
+If the initial fact set of a periodic core chase derivation is finite, then the
+ingoing facts of every node are finite. A periodic core chase branch starts
+with the finite database.
+-/
+
+namespace PeriodicCoreChaseDerivation
+
+variable {rules : RuleSet sig} {n : Nat}
+
+/-- If the initial facts are finite, then the facts of every node are finite. -/
+theorem facts_finite_of_mem_of_head_finite
+    {pccd : PeriodicCoreChaseDerivation rules n}
+    (head_fin : pccd.head.facts.finite) (node : pccd.Node) :
+    node.val.facts.finite := by
+  exact ChaseDerivationSkeleton.facts_finite_of_mem_of_head_finite
+    PeriodicCoreChaseNode.out_sub_in head_fin node
+
+-- NOTE: NOT REALLY NEEDED YET
+/-- If the initial output is finite, then the outputs of every node are finite. -/
+theorem output_finite_of_mem_of_head_finite
+    {pccd : PeriodicCoreChaseDerivation rules n}
+    (head_fin : pccd.head.output.finite) (node : pccd.Node) :
+    node.val.output.finite := by
+  exact ChaseDerivationSkeleton.output_finite_of_mem_of_head_finite
+    PeriodicCoreChaseNode.out_sub_in head_fin node
+
+end PeriodicCoreChaseDerivation
+
 namespace PeriodicCoreChaseBranch
 
-theorem last_core {pccb : PeriodicCoreChaseBranch kb n} (term : pccb.terminates) (last_step : (pccb.last term).step = n) :
-    (pccb.last term).output.isWeakCore := by
-  apply (pccb.last term).isWeakCore
-  rw [last_step]
-  exact ⟨pccb.period_pos, Nat.mod_self n⟩
+/-- Each fact set in the periodic core chase branch is finite. -/
+theorem facts_finite_of_mem {pccb : PeriodicCoreChaseBranch kb n} (node : pccb.Node) : node.val.facts.finite := by
+  apply PeriodicCoreChaseDerivation.facts_finite_of_mem_of_head_finite
+    (pccd := pccb.toPeriodicCoreChaseDerivation)
+  rw [← pccb.head.ingoingFacts_eq, pccb.database_first.left]
+  exact kb.db.toFactSet.property.left
+
+/- Each output in the chase is finite. -/
+theorem output_finite_of_mem {pccb : PeriodicCoreChaseBranch kb n} (node : pccb.Node) : node.val.output.finite := by
+  apply Set.finite_of_subset_finite (pccb.facts_finite_of_mem node) node.val.homSubset.left
+
+theorem last_strong_core {pccb : PeriodicCoreChaseBranch kb n}
+    (term : pccb.terminates) (last_step : (pccb.last term).step = n) :
+    (pccb.last term).output.isStrongCore := by
+  apply (pccb.last term).output.isStrongCore_of_isWeakCore_of_finite
+  . exact pccb.toPeriodicCoreChaseDerivationSkeleton.last_core term last_step
+  . exact output_finite_of_mem ⟨pccb.last term, pccb.last_mem term⟩
 
 end PeriodicCoreChaseBranch
+
+end FinitenessOfFactSets
 
 
 theorem existsTermCoreChaseBranchOfTermPeriodicCoreChaseBranch (pccb : PeriodicCoreChaseBranch kb n) (pccb_term : pccb.terminates) (hlast_step : (pccb.last pccb_term).step = n) :
     ∃ (ccb : CoreChaseBranch kb), ccb.terminates := by
   let last := pccb.last pccb_term
-  have last_core : last.output.isWeakCore := pccb.last_core pccb_term hlast_step
+  have last_core : last.output.isWeakCore :=
+    pccb.toPeriodicCoreChaseDerivationSkeleton.last_core pccb_term hlast_step
   have last_mem : last ∈ pccb.toChaseDerivationSkeleton :=
     pccb.last_mem pccb_term
-  have facts_finite_of_mem (node : pccb.toChaseDerivationSkeleton.Node) :
-      node.val.facts.finite := by
-    induction node using ChaseDerivationSkeleton.mem_rec with
-    | head =>
-        change pccb.head.facts.finite
-        have hdb := pccb.database_first.left
-        change pccb.head.facts = kb.db.toFactSet.val at hdb
-        rw [hdb]
-        exact kb.db.toFactSet.property.left
-    | step cd2 suffix ih next next_mem =>
-        change (PeriodicCoreChaseNode.periodicCoreChaseNodeInstance.ingoingFacts next).finite
-        rw [cd2.facts_next next_mem]
-        apply Set.union_finite_of_both_finite
-        · exact Set.finite_of_subset_finite ih cd2.head.homSubset.left
-        · exact List.finite_toSet _
+  -- have facts_finite_of_mem (node : pccb.toChaseDerivationSkeleton.Node) :
+  --     node.val.facts.finite := pccb.
+    -- induction node using ChaseDerivationSkeleton.mem_rec with
+    -- | head =>
+    --     change pccb.head.facts.finite
+    --     have hdb := pccb.database_first.left
+    --     change pccb.head.facts = kb.db.toFactSet.val at hdb
+    --     rw [hdb]
+    --     exact kb.db.toFactSet.property.left
+    -- | step cd2 suffix ih next next_mem =>
+    --     change (PeriodicCoreChaseNode.periodicCoreChaseNodeInstance.ingoingFacts next).finite
+    --     rw [cd2.facts_next next_mem]
+    --     apply Set.union_finite_of_both_finite
+    --     · exact Set.finite_of_subset_finite ih cd2.head.homSubset.left
+    --     · exact List.finite_toSet _
   have last_facts_finite : last.facts.finite :=
-    facts_finite_of_mem ⟨last, last_mem⟩
+    pccb.facts_finite_of_mem ⟨last, last_mem⟩
   have last_output_finite : last.output.finite :=
-    Set.finite_of_subset_finite last_facts_finite last.homSubset.left
+    pccb.output_finite_of_mem ⟨last, last_mem⟩
   have last_strong_core : last.output.isStrongCore :=
     last.output.isStrongCore_of_isWeakCore_of_finite
       last_core last_output_finite
@@ -199,6 +275,7 @@ private theorem notActiveOfModel {kb : KnowledgeBase sig} {C : FactSet sig} (hmo
   change trg.val.satisfied C
   exact hmodel.right trg.val.rule trg.property trg.val.subs hactive.left
 
+-- NOTE: MAYBE DEF AND NO THEOREM?
 theorem periodicCoreChaseBranchFromPrefixRegularChaseBranch
     {kb : KnowledgeBase sig}
     (scb : RegularChaseBranch (RestrictedObsolescence sig) kb)
@@ -630,8 +707,7 @@ def initialCoreChaseBranch (kb : KnowledgeBase sig)
 /-- The branch consisting only of the initial node terminates. -/
 theorem initialCoreChaseBranch_terminates (kb : KnowledgeBase sig)
     (db_model : kb.db.toFactSet.val.modelsKb kb) :
-    (initialCoreChaseBranch kb db_model).terminates := by
-  exact PossiblyInfiniteList.finite_from_list
+    (initialCoreChaseBranch kb db_model).terminates := PossiblyInfiniteList.finite_from_list
 
 theorem existsTerminatingCoreChaseBranchIfExistsTerminatingChaseBranch (scb : RegularChaseBranch (RestrictedObsolescence sig) kb) (scb_term : scb.terminates) :
     ∃ (ccb : CoreChaseBranch kb), ccb.terminates := by
@@ -649,11 +725,6 @@ theorem existsTerminatingCoreChaseBranchIfExistsTerminatingChaseBranch (scb : Re
   obtain ⟨m, hm⟩ := ChaseDerivationSkeleton.mem_iff.mp last_mem
 
   have R_mod : R.modelsKb kb := scb.result_models_kb
-
-  have scb_non_empty : scb.branch ≠ PossiblyInfiniteList.empty := by
-    intro hempty
-    have hhead : scb.branch.head.isSome := scb.isSome_head
-    simp [hempty] at hhead
 
   by_cases m_zero : m = 0
   . subst m

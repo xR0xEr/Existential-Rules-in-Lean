@@ -43,12 +43,8 @@ For regular chase derivations, we only show this for `ChaseBranch`es that start 
 
 /-- If the initial facts are finite, then the facts of every node are finite. -/
 theorem facts_finite_of_mem_of_head_finite {cd : CoreChaseDerivation rules} (head_fin : cd.head.facts.finite) (node : cd.Node) : node.val.facts.finite := by
-  induction node using ChaseDerivation.mem_rec with
-  | head => exact head_fin
-  | step cd2 suffix ih next next_mem =>
-    rw [← next.ingoingFacts_eq, cd2.facts_next next_mem, cd2.head.outgoingFacts_eq]
-    apply Set.union_finite_of_both_finite (Set.finite_of_subset_finite ih cd2.head.homSubset.left)
-    apply List.finite_toSet
+  exact ChaseDerivationSkeleton.facts_finite_of_mem_of_head_finite
+    CoreChaseNode.out_sub_in head_fin node
 
 /-- If the initial core is finite, then the cores of every node are finite. -/
 theorem core_finite_of_mem_of_head_finite {cd : CoreChaseDerivation rules} (head_fin : cd.head.core.finite) (node : cd.Node) : node.val.core.finite := by

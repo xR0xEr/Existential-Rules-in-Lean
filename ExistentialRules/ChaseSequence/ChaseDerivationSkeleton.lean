@@ -305,6 +305,54 @@ end InductionPrinciple
 
 end Basics
 
+section FinitenessOfFactSets
+
+open CustomBasicDatastructures
+
+/-!
+## Finiteness of Fact Sets
+
+If the initial node has finitely many ingoing facts and every node's outgoing facts
+are a subset of its ingoing facts, then all nodes have finitely many ingoing facts.
+Each step adds only the finitely many facts produced by its trigger.
+-/
+
+variable {N : Type u} [CN : ChaseNode N obs rules]
+
+/-- Every node has finitely many ingoing facts if the initial node does and outgoing
+facts are always contained in ingoing facts. -/
+theorem facts_finite_of_mem_of_head_finite
+    {cd : ChaseDerivationSkeleton N obs rules}
+    (out_sub_in : CN.out_sub_in)
+    (head_finite : (CN.ingoingFacts cd.head).finite)
+    (node : cd.Node) :
+    (CN.ingoingFacts node.val).finite := by
+  induction node using ChaseDerivationSkeleton.mem_rec with
+  | head => exact head_finite
+  | step cd2 suffix ih next next_mem =>
+      rw [cd2.facts_next next_mem]
+      apply Set.union_finite_of_both_finite
+      · exact Set.finite_of_subset_finite ih (out_sub_in (n := cd2.head))
+      · exact List.finite_toSet _
+
+-- NOTE: NOT REALLY NEEDED YET
+/-- Every node has finitely many outgoing facts if the initial node does and outgoing
+facts are always contained in ingoing facts. -/
+theorem output_finite_of_mem_of_head_finite
+    {cd : ChaseDerivationSkeleton N obs rules}
+    (out_sub_in : CN.out_sub_in)
+    (head_finite : (CN.outgoingFacts cd.head).finite)
+    (node : cd.Node) :
+    (CN.outgoingFacts node.val).finite := by
+  induction node using ChaseDerivationSkeleton.mem_rec with
+  | head => exact head_finite
+  | step cd2 suffix ih next next_mem =>
+      apply Set.finite_of_subset_finite ?_ (out_sub_in (n := next))
+      rw [cd2.facts_next next_mem]
+      exact Set.union_finite_of_both_finite ih (List.finite_toSet _)
+
+end FinitenessOfFactSets
+
 section GeneratedFacts
 
 open CustomBasicDatastructures
