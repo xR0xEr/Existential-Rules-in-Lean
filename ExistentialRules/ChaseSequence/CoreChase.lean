@@ -9,6 +9,7 @@ import ExistentialRules.ChaseSequence.CoreChase.Basic
 import ExistentialRules.ChaseSequence.CoreChase.CoreChaseBranch
 import ExistentialRules.ChaseSequence.CoreChase.CoreChaseNode
 import ExistentialRules.ChaseSequence.CoreChase.CoreChaseTree
+import ExistentialRules.ChaseSequence.CoreChase.PeriodicCoreChase.PeriodicCoreChaseBranch
 -- import ExistentialRules.ChaseSequence.CoreChase.TerminatesIfFinUnivModelExists
 import ExistentialRules.ChaseSequence.CoreChase.Universality
 
