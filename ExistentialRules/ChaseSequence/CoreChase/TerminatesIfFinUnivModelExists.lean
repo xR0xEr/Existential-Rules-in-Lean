@@ -123,7 +123,7 @@ def initialNode (kb : KnowledgeBase sig) : CoreChaseNode kb.rules where
   homSubset := FactSet.homSubset_refl
 
 /-- If the database already models the knowledge base, the initial node alone is a core chase branch. -/
-def initialCoreChaseBranch (kb : KnowledgeBase sig)
+def initialCoreChaseBranch {kb : KnowledgeBase sig}
     (db_model : kb.db.toFactSet.val.modelsKb kb) : CoreChaseBranch kb := by
   let start := initialNode kb
   let branch := PossiblyInfiniteList.from_list [start]
@@ -180,9 +180,9 @@ def initialCoreChaseBranch (kb : KnowledgeBase sig)
   }
 
 /-- The branch consisting only of the initial node terminates. -/
-theorem initialCoreChaseBranch_terminates (kb : KnowledgeBase sig)
+theorem initialCoreChaseBranch_terminates {kb : KnowledgeBase sig}
     (db_model : kb.db.toFactSet.val.modelsKb kb) :
-    (initialCoreChaseBranch kb db_model).terminates := PossiblyInfiniteList.finite_from_list
+    (initialCoreChaseBranch db_model).terminates := PossiblyInfiniteList.finite_from_list
 
 theorem existsTerminatingCoreChaseBranchIfExistsTerminatingChaseBranch (scb : RegularChaseBranch (RestrictedObsolescence sig) kb) (scb_term : scb.terminates) :
     ∃ (ccb : CoreChaseBranch kb), ccb.terminates := by
@@ -216,8 +216,8 @@ theorem existsTerminatingCoreChaseBranchIfExistsTerminatingChaseBranch (scb : Re
       rw [hdb_eq]
       exact R_mod
 
-    exact ⟨initialCoreChaseBranch kb hdb,
-      initialCoreChaseBranch_terminates kb hdb⟩
+    exact ⟨initialCoreChaseBranch hdb,
+      initialCoreChaseBranch_terminates hdb⟩
   . have m_gt_zero : m > 0 := by omega
 
     have last_fin : last.facts.finite :=
@@ -241,8 +241,12 @@ theorem existsNonTerminatingChaseBranchIfExistsNonTerminatingCoreChaseBranch (cc
     ∃ (scb : RegularChaseBranch (RestrictedObsolescence sig) kb), ¬ scb.terminates := by
   sorry
 
-public theorem exTerminatingCoreChaseBranchIfExFiniteUniversalModel (ccb : CoreChaseBranch kb) (kb_det : kb.isDeterministic) :
-    (∃ (fs : FactSet sig), fs.finite ∧ fs.universallyModelsKb kb) → ccb.terminates := by
+theorem existsChaseBranchOfKb (kb : KnowledgeBase sig) :
+    Nonempty (RegularChaseBranch (RestrictedObsolescence sig) kb) := by
+  sorry
+
+public theorem exTerminatingCoreChaseBranchIfExFiniteUniversalModel  (kb_det : kb.isDeterministic) :
+    (∃ (fs : FactSet sig), fs.finite ∧ fs.universallyModelsKb kb) → ∃ (ccb : CoreChaseBranch kb), ccb.terminates := by
 
   /-
   ccb : A_0 → A_1 → A_2 .....
@@ -253,11 +257,12 @@ public theorem exTerminatingCoreChaseBranchIfExFiniteUniversalModel (ccb : CoreC
   intro ⟨M, ⟨M_fin, M_umod⟩⟩
   rcases M_fin with ⟨M_list, _, M_eq⟩
 
-  apply Classical.byContradiction
-  intro contra
+  rcases existsChaseBranchOfKb kb with ⟨scb⟩
 
-  have ex_inf_scb := existsNonTerminatingChaseBranchIfExistsNonTerminatingCoreChaseBranch ccb contra
-  rcases ex_inf_scb with ⟨scb, scb_non_term⟩
+  by_cases scb_term : scb.terminates
+  . exact existsTerminatingCoreChaseBranchIfExistsTerminatingChaseBranch scb scb_term
+
+  have scb_non_term : ¬ scb.terminates := scb_term
 
   -- R = B^{res}_ω
   let R := scb.result
@@ -285,6 +290,9 @@ public theorem exTerminatingCoreChaseBranchIfExFiniteUniversalModel (ccb : CoreC
 
   obtain ⟨m, hm⟩ := ChaseDerivationSkeleton.mem_iff.mp node_mem
 
+  -- When this `node` is the first node of the chase we
+  -- cannot construct a pccb from this. As scb does not
+  -- terminate we take the following node in this case.
   have hchosen : ∃ (k: Nat) (n : RegularChaseNode (RestrictedObsolescence sig) kb.rules),
     0 < k ∧ scb.branch.get? k = some n ∧ (M_list.map h_M_R.applyFact).toSet ⊆ n.facts ∧ n ∈ scb.toChaseDerivationSkeleton := by
     have hindex1 : (scb.branch.get? 1).isSome := by
@@ -338,9 +346,7 @@ public theorem exTerminatingCoreChaseBranchIfExFiniteUniversalModel (ccb : CoreC
     apply h_R_M.apply_generalized_atom_set_subset_of_subset _ _ (RegularChaseDerivationSkeleton.facts_node_subset_result chosen chosen_mem)
     exact f_mem
 
-
   rcases chosen.facts.exists_weak_core_for_set_of_finite chosen_finite with ⟨chosen_core, chosen_core_isCore⟩
-
 
   have chosen_core_model : chosen_core.modelsKb kb := by
     have core_homSubset_R : chosen_core.homSubset R := by
@@ -360,14 +366,9 @@ public theorem exTerminatingCoreChaseBranchIfExFiniteUniversalModel (ccb : CoreC
       core_homSubset_R
       (chosen_core.isStrongCore_of_isWeakCore_of_finite chosen_core_isCore.left core_finite)
 
-  by_cases k_zero : k = 0
-  . exact (Nat.ne_of_gt hk) k_zero
-  · have k_pos : 0 < k := by omega
-    obtain ⟨pccb, pccb_term, pnode, pnode_at, pnode_output⟩ :=
-      periodicCoreChaseBranchFromPrefixRegularChaseBranch scb k hchosen k_pos chosen_core chosen_core_isCore chosen_core_model
-    -- The periodic branch now stops after m trigger applications with output node_core.
-    -- The remaining proof must relate it to the given core chase branch ccb.
-    sorry
+  obtain ⟨pccb, pccb_term, pnode, pnode_at, pnode_output⟩ :=
+    periodicCoreChaseBranchFromPrefixRegularChaseBranch scb k hchosen hk chosen_core chosen_core_isCore chosen_core_model
 
+  exact existsTermCoreChaseBranchOfTermPeriodicCoreChaseBranch pccb pccb_term pnode
 
 end CoreChaseBranch
