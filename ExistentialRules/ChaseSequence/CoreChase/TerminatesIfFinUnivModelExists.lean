@@ -53,18 +53,11 @@ private theorem appendActiveCoreNode
   have head_at : nodes[0]? = some skel.head := by
     rw [PossiblyInfiniteList.getElem?_toList_of_finite, ← PossiblyInfiniteList.head_eq]
     exact (Option.some_get skel.isSome_head).symm
-  have nodes_nonempty : nodes ≠ [] := by
-    intro empty
-    simp [empty] at head_at
-  have last_at : nodes[nodes.length - 1]? = some (skel.last fin) := by
-    rw [← List.getLast?_eq_getElem?, List.getLast?_eq_some_getLast nodes_nonempty]
-    rfl
+  have nonempty_length : 0 < nodes.length :=
+    List.length_pos_iff.mpr (skel.toList_of_finite_ne_nil fin)
+  have last_at : nodes[nodes.length - 1]? = some (skel.last fin) :=
+    skel.getElem?_toList_of_finite_last fin
   have head_eq : branch.head = some skel.head := by
-    have nonempty_length : 0 < nodes.length := by
-      have hlen : nodes.length ≠ 0 := by
-        intro zero
-        exact nodes_nonempty (List.length_eq_zero_iff.mp zero)
-      omega
     rw [PossiblyInfiniteList.head_eq, PossiblyInfiniteList.get?_from_list,
       List.getElem?_append_left nonempty_length]
     exact head_at
@@ -455,64 +448,32 @@ theorem existsTerminatingCoreChaseBranchOfModelCore
     ∃ ccb : CoreChaseBranch kb, ccb.terminates := by
   have node_mem : node ∈ scb.toChaseDerivation :=
     ChaseDerivation.mem_iff.mpr ⟨m, hnode⟩
+
   obtain ⟨skel, fin, hhead, hsteps, h, hh⟩ :=
     existsCoreChasePrefixOfRegularNode kb_det scb ⟨node, node_mem⟩
+
   have hom_C_last : h.isHomomorphism C (skel.last fin).core := by
     refine ⟨hh.left, Set.subset_trans ?_ hh.right⟩
     exact h.apply_generalized_atom_set_subset_of_subset _ _ hC.right.left
   obtain ⟨back, hom_last_C⟩ := existsHomLastCoreToC kb_det skel fin hhead hsteps hmodel
+
+  -- TODO: theorem that states 'isStrongCore_of_isWeakCore_of_CoreChaseNode'
   have C_finite : C.finite :=
     Set.finite_of_subset_finite (scb.facts_finite_of_mem ⟨node, node_mem⟩) hC.right.left
   have C_strong : C.isStrongCore := C.isStrongCore_of_isWeakCore_of_finite hC.left C_finite
+
   obtain ⟨iso, iso_is_isomorphism⟩ :=
     FactSet.every_weakCore_isomorphic_to_strongCore_of_hom_both_ways
       C C_strong (skel.last fin).core (skel.last fin).isWeakCore h back hom_C_last hom_last_C
   have last_model : (skel.last fin).core.modelsKb kb :=
     modelsKbOfIsomorphicModel iso_is_isomorphism hom_C_last hmodel
 
-  let nodes := skel.branch.toList_of_finite fin
-  have nodes_nonempty : nodes ≠ [] := by
-    have mem : skel.last fin ∈ nodes :=
-      PossiblyInfiniteList.mem_toList_of_finite.mpr (skel.last_mem fin)
-    intro empty
-    simp [empty] at mem
-  have last_at : nodes[nodes.length - 1]? = some (skel.last fin) := by
-    rw [← List.getLast?_eq_getElem?, List.getLast?_eq_some_getLast nodes_nonempty]
-    rfl
-  let last_branch := PossiblyInfiniteList.from_list [skel.last fin]
-  have last_suffix : last_branch <:+ skel.branch := by
-    apply PossiblyInfiniteList.IsSuffix_iff.mpr
-    refine ⟨nodes.length - 1, ?_⟩
-    apply PossiblyInfiniteList.ext
-    intro i
-    rw [PossiblyInfiniteList.get?_drop, ← PossiblyInfiniteList.getElem?_toList_of_finite (fin := fin)]
-    change nodes[nodes.length - 1 + i]? = last_branch.get? i
-    rw [PossiblyInfiniteList.get?_from_list]
-    cases i with
-    | zero => simpa using last_at
-    | succ i =>
-      have pos := List.length_pos_iff.mpr nodes_nonempty
-      rw [List.getElem?_eq_none (by omega)]
-      simp
-  let last_skel := skel.derivation_for_branch_suffix last_branch last_suffix
-    (by simp [last_branch, PossiblyInfiniteList.head_eq])
   let ccb : CoreChaseBranch kb := {
     toChaseDerivation := {
       toChaseDerivationSkeleton := skel
       triggers_active := hsteps
-      fairness := by
-        intro trg
-        refine ⟨last_skel, last_suffix, ?_⟩
-        intro node mem
-        have eq : node = skel.last fin := by
-          change node ∈ last_branch at mem
-          obtain ⟨i, hi⟩ := PossiblyInfiniteList.mem_iff.mp mem
-          cases i with
-          | zero => simpa [last_branch] using hi.symm
-          | succ i => simp [last_branch] at hi
-        change ¬ trg.val.active node.core
-        rw [eq]
-        exact trg.not_active_of_modelsKb last_model
+      fairness := skel.fairness_of_terminates_of_last_inactive fin
+        (fun trg => trg.not_active_of_modelsKb last_model)
     }
     database_first := by
       change skel.head.facts = kb.db.toFactSet.val ∧

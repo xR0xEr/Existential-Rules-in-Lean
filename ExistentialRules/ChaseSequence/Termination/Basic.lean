@@ -79,18 +79,42 @@ namespace ChaseDerivationSkeleton
 variable {obs : ObsolescenceCondition sig} {rules : RuleSet sig}
 variable {N : Type u} [CN : ChaseNode N obs rules]
 
-/-- For terminating derivations, we define the last chase node via turning the derivation into a finite list and then retreiving the last element. -/
+/-- The finite list of nodes is nonempty because it contains the head. -/
+theorem toList_of_finite_ne_nil {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) :
+    cd.branch.toList_of_finite term ≠ [] :=
+  List.ne_nil_of_mem (PossiblyInfiniteList.mem_toList_of_finite.mpr cd.head_mem)
+
+/-- In a terminating derivation, the last chase node is the last element of its finite list of nodes. -/
 @[expose]
-def last (cd : ChaseDerivationSkeleton N obs rules) (term : cd.terminates) : N := (cd.branch.toList_of_finite term).getLast (by
-  intro contra
-  rw [PossiblyInfiniteList.toList_of_finite_empty_iff, PossiblyInfiniteList.empty_iff_head_none] at contra
-  have head_some := cd.isSome_head
-  simp [contra] at head_some)
+def last (cd : ChaseDerivationSkeleton N obs rules) (term : cd.terminates) : N :=
+  (cd.branch.toList_of_finite term).getLast (cd.toList_of_finite_ne_nil term)
+
+/-- Looking up the final index in the finite list yields the last chase node. -/
+theorem getElem?_toList_of_finite_last {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) :
+    (cd.branch.toList_of_finite term)[(cd.branch.toList_of_finite term).length - 1]? =
+      some (cd.last term) :=
+  List.getLast?_eq_getElem?.symm.trans (List.getLast?_eq_some_getLast (cd.toList_of_finite_ne_nil term))
 
 /-- The `last` node is a member of the derivation. -/
 theorem last_mem {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) : cd.last term ∈ cd := by
   suffices cd.last term ∈ cd.branch.toList_of_finite term by rw [PossiblyInfiniteList.mem_toList_of_finite] at this; exact this
   simp [last]
+
+/-- The singleton containing the last node is a suffix of a terminating skeleton's branch. -/
+theorem singleton_last_isSuffix {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) :
+    PossiblyInfiniteList.from_list [cd.last term] <:+ cd.branch := by
+  let nodes := cd.branch.toList_of_finite term
+  have nodes_split : nodes.dropLast ++ [cd.last term] = nodes :=
+    List.dropLast_concat_getLast (cd.toList_of_finite_ne_nil term)
+  have drop_to_last : nodes.drop nodes.dropLast.length = [cd.last term] :=
+    (congrArg (List.drop nodes.dropLast.length) nodes_split).symm.trans List.drop_append_length
+  refine PossiblyInfiniteList.IsSuffix_iff.mpr ⟨nodes.dropLast.length, ?_⟩
+  apply PossiblyInfiniteList.ext
+  intro i
+  rw [PossiblyInfiniteList.get?_drop,
+    ← PossiblyInfiniteList.getElem?_toList_of_finite (fin := term),
+    ← List.getElem?_drop, PossiblyInfiniteList.get?_from_list]
+  exact congrArg (fun xs : List N => xs[i]?) drop_to_last
 
 /-- All suffixes have the same last node. -/
 theorem last_eq_of_suffix {cd cd2 : ChaseDerivationSkeleton N obs rules} (suf : cd2 <:+ cd) (term : cd.terminates) :
@@ -140,6 +164,34 @@ theorem trg_inactive_for_last {cd : ChaseDerivation N obs rules} (term : cd.term
   rw [cd.last_eq_of_suffix suf]; exact cd2.last_mem _
 
 end ChaseDerivation
+
+namespace ChaseDerivationSkeleton
+
+variable {obs : ObsolescenceCondition sig} {rules : RuleSet sig}
+variable {N : Type u} [CN : ChaseNode N obs rules]
+
+/-- A finite skeleton satisfies the fairness condition if no trigger is active on its last node. -/
+theorem fairness_of_terminates_of_last_inactive {cds : ChaseDerivationSkeleton N obs rules}
+    (term : cds.terminates)
+    (last_inactive : ∀ (trg : RTrigger obs rules), ¬ trg.val.active (CN.outgoingFacts (cds.last term))) :
+    ∀ (trg : RTrigger obs rules), ∃ suffix : ChaseDerivationSkeleton N obs rules,
+      suffix <:+ cds ∧ ∀ node ∈ suffix, ¬ trg.val.active (CN.outgoingFacts node) := by
+  let last_branch := PossiblyInfiniteList.from_list [cds.last term]
+  have last_suffix : last_branch <:+ cds.branch := cds.singleton_last_isSuffix term
+  let last_skel := cds.derivation_for_branch_suffix last_branch last_suffix
+    (by simp [last_branch, PossiblyInfiniteList.head_eq])
+  intro trg
+  refine ⟨last_skel, last_suffix, ?_⟩
+  intro node mem
+  have eq : node = cds.last term := by
+    change node ∈ last_branch at mem
+    have fin : last_branch.finite := PossiblyInfiniteList.finite_from_list
+    have mem_list := (PossiblyInfiniteList.mem_toList_of_finite (fin := fin)).mpr mem
+    simpa [last_branch] using mem_list
+  rw [eq]
+  exact last_inactive trg
+
+end ChaseDerivationSkeleton
 
 end LastChaseElement
 
