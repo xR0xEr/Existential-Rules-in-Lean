@@ -11,6 +11,16 @@ namespace PossiblyInfiniteList
 
 section Finite
 
+/-- A possibly infinite list is finite if and only if its suffix is finite. -/
+public theorem finite_iff_finite_suffix
+    {xs ys : PossiblyInfiniteList α}
+    (suf : ys <:+ xs) : xs.finite ↔ ys.finite := by
+  obtain ⟨m, rfl⟩ := IsSuffix_iff.mp suf
+  simp only [finite, get?_drop]
+  constructor <;> rintro ⟨n, hn⟩
+  · exact ⟨n, get?_eq_none_of_le_of_eq_none hn _ (Nat.le_add_left n m)⟩
+  · exact ⟨m + n, hn⟩
+
 public theorem toList_of_finite_drop_eq_iff {xs ys : PossiblyInfiniteList α} (hxs : xs.finite) (hys : ys.finite) (n : Nat):
     ys.drop n = xs ↔ (ys.toList_of_finite hys).drop n = xs.toList_of_finite hxs := by
   rw [List.ext_getElem?_iff]

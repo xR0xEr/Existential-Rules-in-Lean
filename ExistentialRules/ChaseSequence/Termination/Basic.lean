@@ -31,17 +31,8 @@ def ChaseDerivationSkeleton.terminates {obs : ObsolescenceCondition sig} {rules 
 /-- A `ChaseDerivationSkeleton` terminates if and only if its suffixes terminate. -/
 theorem ChaseDerivationSkeleton.terminates_iff_terminates_suffix
     {obs : ObsolescenceCondition sig} {rules : RuleSet sig} {N : Type u} [CN : ChaseNode N obs rules]
-    {cd cd2 : ChaseDerivationSkeleton N obs rules} (suf : cd2 <:+ cd) : cd.terminates ↔ cd2.terminates := by
-  rw [IsSuffix_iff] at suf; rcases suf with ⟨m, suf⟩
-  constructor
-  . intro ⟨n, eq_none⟩
-    exists n - m
-    rw [← suf, PossiblyInfiniteList.get?_drop];
-    apply PossiblyInfiniteList.get?_eq_none_of_le_of_eq_none eq_none
-    grind
-  . intro ⟨n, eq_none⟩
-    exists m + n
-    rw [← PossiblyInfiniteList.get?_drop, suf]; exact eq_none
+    {cd cd2 : ChaseDerivationSkeleton N obs rules} (suf : cd2 <:+ cd) : cd.terminates ↔ cd2.terminates :=
+  PossiblyInfiniteList.finite_iff_finite_suffix suf
 
 /-- A `ChaseDerivation` terminates if the underlying `ChaseDerivationSkeleton` is finite. -/
 @[expose, implicit_reducible]
@@ -80,15 +71,14 @@ variable {obs : ObsolescenceCondition sig} {rules : RuleSet sig}
 variable {N : Type u} [CN : ChaseNode N obs rules]
 
 /-- A terminating derivation is not empty. -/
-theorem toList_of_finite_ne_nil {cd : ChaseDerivationSkeleton N obs rules}
-    (term : cd.terminates) :
+theorem toList_of_finite_ne_nil {cd : ChaseDerivationSkeleton N obs rules} {term : cd.terminates} :
     cd.branch.toList_of_finite term ≠ [] :=
   (not_congr PossiblyInfiniteList.toList_of_finite_empty_iff).mpr cd.branch_non_empty
 
 /-- In a terminating derivation, the last chase node is the last element of its finite list of nodes. -/
 @[expose]
 def last (cd : ChaseDerivationSkeleton N obs rules) (term : cd.terminates) : N :=
-  (cd.branch.toList_of_finite term).getLast (toList_of_finite_ne_nil term)
+  (cd.branch.toList_of_finite term).getLast toList_of_finite_ne_nil
 
 /-- The `last` node is a member of the derivation. -/
 theorem last_mem {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) : cd.last term ∈ cd := by
@@ -102,7 +92,7 @@ theorem singleton_last_isSuffix {cd : ChaseDerivationSkeleton N obs rules} (term
     PossiblyInfiniteList.finite_from_list term).mpr
   simpa only [PossiblyInfiniteList.toList_of_finite_after_from_list]
     using! List.singleton_suffix_iff_getLast?_eq_some.mpr
-    (List.getLast?_eq_some_getLast (cd.toList_of_finite_ne_nil term))
+    (List.getLast?_eq_some_getLast toList_of_finite_ne_nil)
 
 /-- All suffixes have the same last node. -/
 theorem last_eq_of_suffix {cd cd2 : ChaseDerivationSkeleton N obs rules} (suf : cd2 <:+ cd) (term : cd.terminates) :
