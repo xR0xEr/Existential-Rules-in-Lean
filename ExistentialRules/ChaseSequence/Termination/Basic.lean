@@ -79,21 +79,16 @@ namespace ChaseDerivationSkeleton
 variable {obs : ObsolescenceCondition sig} {rules : RuleSet sig}
 variable {N : Type u} [CN : ChaseNode N obs rules]
 
-/-- The finite list of nodes is nonempty because it contains the head. -/
-theorem toList_of_finite_ne_nil {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) :
+/-- A terminating derivation is not empty. -/
+theorem toList_of_finite_ne_nil {cd : ChaseDerivationSkeleton N obs rules}
+    (term : cd.terminates) :
     cd.branch.toList_of_finite term ≠ [] :=
-  List.ne_nil_of_mem (PossiblyInfiniteList.mem_toList_of_finite.mpr cd.head_mem)
+  (not_congr PossiblyInfiniteList.toList_of_finite_empty_iff).mpr cd.branch_non_empty
 
 /-- In a terminating derivation, the last chase node is the last element of its finite list of nodes. -/
 @[expose]
 def last (cd : ChaseDerivationSkeleton N obs rules) (term : cd.terminates) : N :=
-  (cd.branch.toList_of_finite term).getLast (cd.toList_of_finite_ne_nil term)
-
-/-- Looking up the final index in the finite list yields the last chase node. -/
-theorem getElem?_toList_of_finite_last {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) :
-    (cd.branch.toList_of_finite term)[(cd.branch.toList_of_finite term).length - 1]? =
-      some (cd.last term) :=
-  List.getLast?_eq_getElem?.symm.trans (List.getLast?_eq_some_getLast (cd.toList_of_finite_ne_nil term))
+  (cd.branch.toList_of_finite term).getLast (toList_of_finite_ne_nil term)
 
 /-- The `last` node is a member of the derivation. -/
 theorem last_mem {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) : cd.last term ∈ cd := by
@@ -105,8 +100,8 @@ theorem singleton_last_isSuffix {cd : ChaseDerivationSkeleton N obs rules} (term
     PossiblyInfiniteList.from_list [cd.last term] <:+ cd.branch := by
   apply (PossiblyInfiniteList.toList_of_finite_suffix_iff
     PossiblyInfiniteList.finite_from_list term).mpr
-  rw [PossiblyInfiniteList.toList_of_finite_after_from_list]
-  exact List.singleton_suffix_iff_getLast?_eq_some.mpr
+  simpa only [PossiblyInfiniteList.toList_of_finite_after_from_list]
+    using! List.singleton_suffix_iff_getLast?_eq_some.mpr
     (List.getLast?_eq_some_getLast (cd.toList_of_finite_ne_nil term))
 
 /-- All suffixes have the same last node. -/
@@ -231,10 +226,8 @@ variable {obs : ObsolescenceCondition sig} {kb : KnowledgeBase sig}
 
 /-- The last node of a terminating `ChaseBranch` models the whole `KnowledgeBase`. -/
 theorem facts_last_models_kb {cb : RegularChaseBranch obs kb} (term : cb.terminates) : (cb.last term).facts.modelsKb kb := by
-  have result_eq : cb.result = (cb.last term).facts :=
-    RegularChaseDerivationSkeleton.result_eq_facts_last term
-  rw [← result_eq]
-  exact cb.result_models_kb
+  simpa only [RegularChaseDerivationSkeleton.result_eq_facts_last term]
+    using cb.result_models_kb
 
 /-- A `ChaseBranch` terminates if and only if its result is `Set.finite`. -/
 theorem terminates_iff_result_finite (cb : RegularChaseBranch obs kb) : cb.terminates ↔ cb.result.finite := by

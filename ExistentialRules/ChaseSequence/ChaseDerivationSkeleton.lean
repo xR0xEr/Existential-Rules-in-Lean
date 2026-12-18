@@ -79,6 +79,11 @@ def head (cd : ChaseDerivationSkeleton N obs rules) : N := cd.branch.head.get (c
 @[grind <-]
 theorem head_mem {cd : ChaseDerivationSkeleton N obs rules} : cd.head ∈ cd := by exists 0; simp [head, PossiblyInfiniteList.head_eq, PossiblyInfiniteList.get?]
 
+/-- The `branch` is nonempty because it contains the `head`. -/
+theorem branch_non_empty {cd : ChaseDerivationSkeleton N obs rules} :
+    cd.branch ≠ PossiblyInfiniteList.empty := by
+  intro heq; simpa [heq] using cd.isSome_head
+
 section Next
 
 open CustomBasicDatastructures
