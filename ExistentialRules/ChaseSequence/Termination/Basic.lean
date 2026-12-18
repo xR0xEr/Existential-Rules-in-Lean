@@ -103,29 +103,19 @@ theorem last_mem {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminate
 /-- The singleton containing the last node is a suffix of a terminating skeleton's branch. -/
 theorem singleton_last_isSuffix {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) :
     PossiblyInfiniteList.from_list [cd.last term] <:+ cd.branch := by
-  let nodes := cd.branch.toList_of_finite term
-  have nodes_split : nodes.dropLast ++ [cd.last term] = nodes :=
-    List.dropLast_concat_getLast (cd.toList_of_finite_ne_nil term)
-  have drop_to_last : nodes.drop nodes.dropLast.length = [cd.last term] :=
-    (congrArg (List.drop nodes.dropLast.length) nodes_split).symm.trans List.drop_append_length
-  refine PossiblyInfiniteList.IsSuffix_iff.mpr ⟨nodes.dropLast.length, ?_⟩
-  apply PossiblyInfiniteList.ext
-  intro i
-  rw [PossiblyInfiniteList.get?_drop,
-    ← PossiblyInfiniteList.getElem?_toList_of_finite (fin := term),
-    ← List.getElem?_drop, PossiblyInfiniteList.get?_from_list]
-  exact congrArg (fun xs : List N => xs[i]?) drop_to_last
+  apply (PossiblyInfiniteList.toList_of_finite_suffix_iff
+    PossiblyInfiniteList.finite_from_list term).mpr
+  rw [PossiblyInfiniteList.toList_of_finite_after_from_list]
+  exact List.singleton_suffix_iff_getLast?_eq_some.mpr
+    (List.getLast?_eq_some_getLast (cd.toList_of_finite_ne_nil term))
 
 /-- All suffixes have the same last node. -/
 theorem last_eq_of_suffix {cd cd2 : ChaseDerivationSkeleton N obs rules} (suf : cd2 <:+ cd) (term : cd.terminates) :
     cd.last term = cd2.last ((terminates_iff_terminates_suffix suf).mp term) := by
-  apply Eq.symm; apply List.IsSuffix.getLast
-  have cd2_fin := ((terminates_iff_terminates_suffix suf).mp term)
-  rw [IsSuffix_iff] at suf; rcases suf with ⟨m, suf⟩
-  suffices cd2.branch.toList_of_finite cd2_fin = (cd.branch.toList_of_finite term).drop m by
-    rw [this]; apply List.drop_suffix
-  simp only [← suf]
-  apply List.ext_getElem?; intro i; simp
+  have cd2_fin := (terminates_iff_terminates_suffix suf).mp term
+  apply Eq.symm
+  apply List.IsSuffix.getLast
+  exact (PossiblyInfiniteList.toList_of_finite_suffix_iff cd2_fin term).mp suf
 
 /-- Every node is a predecessor of the last one. -/
 theorem each_prec_last {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) : ∀ (node : cd.Node), node ≼ ⟨cd.last term, cd.last_mem term⟩ := by
@@ -238,6 +228,13 @@ end RegularChaseDerivation
 namespace RegularChaseBranch
 
 variable {obs : ObsolescenceCondition sig} {kb : KnowledgeBase sig}
+
+/-- The last node of a terminating `ChaseBranch` models the whole `KnowledgeBase`. -/
+theorem facts_last_models_kb {cb : RegularChaseBranch obs kb} (term : cb.terminates) : (cb.last term).facts.modelsKb kb := by
+  have result_eq : cb.result = (cb.last term).facts :=
+    RegularChaseDerivationSkeleton.result_eq_facts_last term
+  rw [← result_eq]
+  exact cb.result_models_kb
 
 /-- A `ChaseBranch` terminates if and only if its result is `Set.finite`. -/
 theorem terminates_iff_result_finite (cb : RegularChaseBranch obs kb) : cb.terminates ↔ cb.result.finite := by

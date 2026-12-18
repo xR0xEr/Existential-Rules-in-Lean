@@ -446,6 +446,7 @@ theorem existsTerminatingCoreChaseBranchOfModelCore
     (hC : C.isWeakCore ∧ C.homSubset node.facts)
     (hmodel : C.modelsKb kb) :
     ∃ ccb : CoreChaseBranch kb, ccb.terminates := by
+
   have node_mem : node ∈ scb.toChaseDerivation :=
     ChaseDerivation.mem_iff.mpr ⟨m, hnode⟩
 
@@ -457,7 +458,6 @@ theorem existsTerminatingCoreChaseBranchOfModelCore
     exact h.apply_generalized_atom_set_subset_of_subset _ _ hC.right.left
   obtain ⟨back, hom_last_C⟩ := existsHomLastCoreToC kb_det skel fin hhead hsteps hmodel
 
-  -- TODO: theorem that states 'isStrongCore_of_isWeakCore_of_CoreChaseNode'
   have C_finite : C.finite :=
     Set.finite_of_subset_finite (scb.facts_finite_of_mem ⟨node, node_mem⟩) hC.right.left
   have C_strong : C.isStrongCore := C.isStrongCore_of_isWeakCore_of_finite hC.left C_finite
@@ -491,16 +491,16 @@ theorem existsTerminatingCoreChaseBranchIfExistsTerminatingChaseBranch
   let node := scb.last scb_term
   have node_mem := scb.last_mem scb_term
   obtain ⟨m, hm⟩ := ChaseDerivationSkeleton.mem_iff.mp node_mem
+
   have node_finite := scb.facts_finite_of_mem ⟨node, node_mem⟩
-  have result_eq : scb.result = node.facts :=
-    RegularChaseDerivationSkeleton.result_eq_facts_last scb_term
-  have node_model : node.facts.modelsKb kb := by
-    rw [← result_eq]
-    exact scb.result_models_kb
+  have node_model : node.facts.modelsKb kb := scb.facts_last_models_kb scb_term
+
   obtain ⟨C, hC⟩ := node.facts.exists_weak_core_for_set_of_finite node_finite
+
   have C_finite := Set.finite_of_subset_finite node_finite hC.right.left
-  have C_model := FactSet.strong_core_of_model_is_model node.facts node_model C hC.right
-    (C.isStrongCore_of_isWeakCore_of_finite hC.left C_finite)
+  have C_strong_core : C.isStrongCore := C.isStrongCore_of_isWeakCore_of_finite hC.left C_finite
+  have C_model : C.modelsKb kb := FactSet.strong_core_of_model_is_model node.facts node_model C hC.right C_strong_core
+
   exact existsTerminatingCoreChaseBranchOfModelCore kb_det scb hm hC C_model
 
 theorem existsChaseBranchOfKb (kb : KnowledgeBase sig) :

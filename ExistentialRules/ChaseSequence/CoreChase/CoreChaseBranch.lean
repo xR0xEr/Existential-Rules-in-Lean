@@ -26,6 +26,22 @@ public section
 variable {sig : Signature} [DecidableEq sig.P] [DecidableEq sig.C] [DecidableEq sig.V]
 
 
+namespace ChaseDerivationSkeleton
+
+-- NOTE: MAYBE USELESS
+/-- In a core chase skeleton with a finite initial core, the core of every node is strong. -/
+theorem core_isStrongCore_of_mem_of_head_finite
+    {rules : RuleSet sig}
+    {cd : ChaseDerivationSkeleton (CoreChaseNode rules)
+      (RestrictedObsolescence sig) rules}
+    (head_fin : cd.head.core.finite) (node : cd.Node) :
+    node.val.core.isStrongCore := by
+  apply node.val.core.isStrongCore_of_isWeakCore_of_finite node.val.isWeakCore
+  exact output_finite_of_mem_of_head_finite CoreChaseNode.out_sub_in head_fin node
+
+end ChaseDerivationSkeleton
+
+
 abbrev CoreChaseDerivation (rules : RuleSet sig) := ChaseDerivation (CoreChaseNode rules) (RestrictedObsolescence sig) rules
 
 namespace CoreChaseDerivation
