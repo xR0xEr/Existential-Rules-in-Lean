@@ -39,6 +39,21 @@ public theorem toList_of_finite_suffix_iff
   · intro hs
     exact ⟨_, (toList_of_finite_drop_eq_iff hxs hys _).mpr (List.suffix_iff_eq_drop.mp hs).symm⟩
 
+public theorem from_list_suffix_iff_toList_of_finite
+    {xs : List α} {ys : PossiblyInfiniteList α}
+    (hys : ys.finite) :
+    from_list xs <:+ ys ↔ xs <:+ ys.toList_of_finite hys := by
+  simpa only [toList_of_finite_after_from_list] using
+    (toList_of_finite_suffix_iff (finite_from_list (l := xs)) hys)
+
+-- NOTE: MIGHT NOT BE NEEDED, but probably still nice to have
+theorem toList_of_finite_suffix_iff_from_list
+    {xs : PossiblyInfiniteList α} {ys : List α}
+    (hxs : xs.finite) :
+    xs <:+ from_list ys ↔ xs.toList_of_finite hxs <:+ ys := by
+  simpa only [toList_of_finite_after_from_list] using
+    (toList_of_finite_suffix_iff hxs (finite_from_list (l := ys)))
+
 end Finite
 
 section FromList
@@ -46,10 +61,10 @@ section FromList
 -- NOTE: MIGHT NOT BE NEEDED, but probably still nice to have
 /-- Converting lists to possibly infinite lists preserves the suffix relation in both directions. -/
 public theorem from_list_suffix_iff {xs ys : List α} :
-    xs <:+ ys ↔ (from_list xs) <:+ (from_list ys) := by
+    (from_list xs) <:+ (from_list ys) ↔ xs <:+ ys  := by
   simpa only [toList_of_finite_after_from_list] using
     (toList_of_finite_suffix_iff (finite_from_list (l := xs))
-      (finite_from_list (l := ys))).symm
+      (finite_from_list (l := ys)))
 
 
 end FromList

@@ -88,25 +88,22 @@ theorem last_mem {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminate
 /-- The singleton containing the last node is a suffix of a terminating skeleton's branch. -/
 theorem singleton_last_isSuffix {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) :
     PossiblyInfiniteList.from_list [cd.last term] <:+ cd.branch := by
-  apply (PossiblyInfiniteList.toList_of_finite_suffix_iff
-    PossiblyInfiniteList.finite_from_list term).mpr
-  simpa only [PossiblyInfiniteList.toList_of_finite_after_from_list]
-    using! List.singleton_suffix_iff_getLast?_eq_some.mpr
+  apply (PossiblyInfiniteList.from_list_suffix_iff_toList_of_finite term).mpr
+  exact List.singleton_suffix_iff_getLast?_eq_some.mpr
     (List.getLast?_eq_some_getLast toList_of_finite_ne_nil)
 
 /-- All suffixes have the same last node. -/
-theorem last_eq_of_suffix {cd cd2 : ChaseDerivationSkeleton N obs rules} (suf : cd2 <:+ cd) (term : cd.terminates) :
-    cd.last term = cd2.last ((terminates_iff_terminates_suffix suf).mp term) := by
-  have cd2_fin := (terminates_iff_terminates_suffix suf).mp term
-  apply Eq.symm
+theorem last_eq_of_suffix {cd cd2 : ChaseDerivationSkeleton N obs rules} (suf : cd2 <:+ cd)
+  (term : cd.terminates) (term2 : cd2.terminates := (terminates_iff_terminates_suffix suf).mp term):
+    cd2.last term2 = cd.last term := by
   apply List.IsSuffix.getLast
-  exact (PossiblyInfiniteList.toList_of_finite_suffix_iff cd2_fin term).mp suf
+  exact (PossiblyInfiniteList.toList_of_finite_suffix_iff term2 term).mp suf
 
 /-- Every node is a predecessor of the last one. -/
 theorem each_prec_last {cd : ChaseDerivationSkeleton N obs rules} (term : cd.terminates) : ∀ (node : cd.Node), node ≼ ⟨cd.last term, cd.last_mem term⟩ := by
   intro node; rcases cd.subderivation_of_node_mem node.property with ⟨cd2, head_eq, suf⟩
   exists cd2; constructor; exact suf; constructor; exact head_eq
-  simp only; rw [last_eq_of_suffix suf]; exact cd2.last_mem _
+  simp only; rw [← last_eq_of_suffix suf]; exact cd2.last_mem _
 
 end ChaseDerivationSkeleton
 
@@ -136,7 +133,7 @@ theorem trg_inactive_for_last {cd : ChaseDerivation N obs rules} (term : cd.term
   intro trg
   rcases cd.fairness' trg with ⟨cd2, suf, fair⟩
   apply fair
-  rw [cd.last_eq_of_suffix suf]; exact cd2.last_mem _
+  rw [← cd.last_eq_of_suffix suf]; exact cd2.last_mem _
 
 end ChaseDerivation
 
