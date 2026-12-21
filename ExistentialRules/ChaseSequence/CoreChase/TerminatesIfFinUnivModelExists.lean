@@ -54,9 +54,10 @@ private theorem appendActiveCoreNode
     rw [PossiblyInfiniteList.getElem?_toList_of_finite, ← PossiblyInfiniteList.head_eq]
     exact (Option.some_get skel.isSome_head).symm
   have nonempty_length : 0 < nodes.length :=
-    List.length_pos_iff.mpr (skel.toList_of_finite_ne_nil fin)
-  have last_at : nodes[nodes.length - 1]? = some (skel.last fin) :=
-    skel.getElem?_toList_of_finite_last fin
+    List.length_pos_iff.mpr (skel.toList_of_finite_ne_nil)
+  have last_at : nodes[nodes.length - 1]? = some (skel.last fin) := by
+    rw [← List.getLast?_eq_getElem?]
+    exact List.getLast?_eq_some_getLast skel.toList_of_finite_ne_nil
   have head_eq : branch.head = some skel.head := by
     rw [PossiblyInfiniteList.head_eq, PossiblyInfiniteList.get?_from_list,
       List.getElem?_append_left nonempty_length]
