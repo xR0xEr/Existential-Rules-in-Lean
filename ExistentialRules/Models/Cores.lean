@@ -21,6 +21,12 @@ But this is discussed in other files. Here, we are only concerned with the defin
 
 public section
 
+/-- Restrict a function to the elements of a set. -/
+@[expose]
+def CustomBasicDatastructures.Set.restrict {α : Type u} {β : Type v}
+    (s : Set α) (f : α → β) : {x // x ∈ s} → β :=
+  fun x => f x.val
+
 namespace GroundTermMapping
 
 /-!
@@ -59,6 +65,135 @@ it is a homomorphism from A to B, it is strong, injective, and surjective. -/
 @[expose]
 def isIsomorphism (h : GroundTermMapping sig) (A B : FactSet sig) : Prop :=
   h.isHomomorphism A B ∧ h.strong A.terms A B ∧ Function.injectiveSet h A.terms ∧ Function.surjectiveSet h A.terms B.terms
+
+/-- Composing `h'` after `h` gives the identity on the given source terms. -/
+@[expose]
+def left_inverse (h h' : GroundTermMapping sig) (domain : Set (GroundTerm sig) := fun _ => True) : Prop :=
+  domain.restrict (h' ∘ h) = domain.restrict id
+
+/-- Composing `h` after `h'` gives the identity on the given target terms. -/
+@[expose]
+def right_inverse (h h' : GroundTermMapping sig) (domain : Set (GroundTerm sig) := fun _ => True) : Prop :=
+  domain.restrict (h ∘ h') = domain.restrict id
+
+/-- A left inverse recovers each source term in the domain. -/
+theorem left_inverse_iff {h h' : GroundTermMapping sig}
+    {domain : Set (GroundTerm sig)} :
+    left_inverse h h' domain ↔ ∀ x ∈ domain, h' (h x) = x :=
+  ⟨fun eq x hx => congrFun eq ⟨x, hx⟩,
+   fun inv => funext (fun x => inv x.val x.property)⟩
+
+/-- A right inverse gives a preimage of each target term in the domain. -/
+theorem right_inverse_iff {h h' : GroundTermMapping sig}
+    {domain : Set (GroundTerm sig)} :
+    right_inverse h h' domain ↔ ∀ y ∈ domain, h (h' y) = y :=
+  left_inverse_iff (h := h') (h' := h)
+
+/-- Invert `h` on the image of the terms of `A`, fixing every term outside
+that image. The implicit proofs restrict use to mappings injective on
+`A.terms` and surjective onto `B.terms`. -/
+@[expose]
+noncomputable def inverseMapping (h : GroundTermMapping sig) (A B : FactSet sig)
+    {_inj : Function.injectiveSet h A.terms} {_surj : Function.surjectiveSet h A.terms B.terms} :
+    GroundTermMapping sig := by
+  classical
+  exact fun y => if hy : ∃ x ∈ A.terms, h x = y then Classical.choose hy else y
+
+/-- The inverse recovers every source term by uniqueness of its preimage. -/
+theorem inverseMapping_is_left_inverse {A B : FactSet sig} {h : GroundTermMapping sig}
+    (inj : Function.injectiveSet h A.terms) (surj : Function.surjectiveSet h A.terms B.terms) :
+    left_inverse h (h.inverseMapping A B (_inj := inj) (_surj := surj)) A.terms := by
+  rw [left_inverse_iff]
+  intro x hx
+  have pre : ∃ t ∈ A.terms, h t = h x := ⟨x, hx, rfl⟩
+  rw [inverseMapping, dite_eq_left pre]
+  exact inj _ _ (Classical.choose_spec pre).left hx (Classical.choose_spec pre).right
+
+/-- Every target term is the image of its inverse. -/
+theorem inverseMapping_is_right_inverse {A B : FactSet sig} {h : GroundTermMapping sig}
+    (inj : Function.injectiveSet h A.terms) (surj : Function.surjectiveSet h A.terms B.terms) :
+    right_inverse h (h.inverseMapping A B (_inj := inj) (_surj := surj)) B.terms := by
+  rw [right_inverse_iff]
+  intro y hy
+  obtain ⟨x, hx, rfl⟩ := surj y hy
+  exact congrArg h (left_inverse_iff.mp (inverseMapping_is_left_inverse inj surj) x hx)
+
+/-- The inverse mapping obtained from the injectivity and surjectivity of an isomorphism. -/
+noncomputable abbrev isIsomorphism.inverse {h : GroundTermMapping sig} {A B : FactSet sig}
+    (iso : h.isIsomorphism A B) : GroundTermMapping sig :=
+  h.inverseMapping A B (_inj := iso.right.right.left) (_surj := iso.right.right.right)
+
+/-- The inverse of an isomorphism is a left inverse on the source terms. -/
+theorem isIsomorphism.inverse_is_left_inverse {h : GroundTermMapping sig} {A B : FactSet sig}
+    (iso : h.isIsomorphism A B) : left_inverse h iso.inverse A.terms :=
+  inverseMapping_is_left_inverse iso.right.right.left iso.right.right.right
+
+/-- The inverse of an isomorphism is a right inverse on the target terms. -/
+theorem isIsomorphism.inverse_is_right_inverse {h : GroundTermMapping sig} {A B : FactSet sig}
+    (iso : h.isIsomorphism A B) : right_inverse h iso.inverse B.terms :=
+  inverseMapping_is_right_inverse iso.right.right.left iso.right.right.right
+
+private theorem map_mem_terms {A B : FactSet sig} {h : GroundTermMapping sig}
+    (hom : h.isHomomorphism A B) {t : GroundTerm sig} (ht : t ∈ A.terms) :
+    h t ∈ B.terms := by
+  apply FactSet.terms_subset_of_subset hom.right
+  rw [terms_applyFactSet, Set.mem_map]
+  exact ⟨t, ht, rfl⟩
+
+/-- The inverse of an isomorphism is an isomorphism when every constant
+occurring as a term in `B` also occurs as a term in `A`. -/
+theorem inverseMapping_isIsomorphism {A B : FactSet sig} {h : GroundTermMapping sig}
+    (iso : h.isIsomorphism A B)
+    (constants : ∀ c, GroundTerm.const c ∈ B.terms → GroundTerm.const c ∈ A.terms) :
+    iso.inverse.isIsomorphism B A := by
+  have ⟨hom, strong, _, surj⟩ := iso
+  have inverse_apply := left_inverse_iff.mp iso.inverse_is_left_inverse
+  have apply_inverse := right_inverse_iff.mp iso.inverse_is_right_inverse
+  have round_trip (f : Fact sig) (hf : ∀ t ∈ f.terms, t ∈ B.terms) :
+      TermMapping.apply_generalized_atom (h ∘ iso.inverse) f = f :=
+    TermMapping.apply_generalized_atom_eq_self_of_id_on_terms (h ∘ iso.inverse) f
+      (fun t ht => apply_inverse t (hf t ht))
+  refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_⟩
+  · intro c
+    by_cases hc : GroundTerm.const c ∈ B.terms
+    · simpa only [hom.left] using inverse_apply _ (constants c hc)
+    · have absent : ¬ ∃ x ∈ A.terms, h x = GroundTerm.const c := by
+        rintro ⟨x, hx, heq⟩
+        exact hc (heq ▸ map_mem_terms hom hx)
+      exact dite_eq_right absent
+  · intro f hf
+    obtain ⟨b, hb, rfl⟩ := mem_applyFactSet.mp hf
+    apply Classical.byContradiction
+    intro absent
+    refine strong _ ?_ absent ?_
+    · intro t ht
+      obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ht
+      obtain ⟨x, hx, rfl⟩ := surj u ⟨b, hb, hu⟩
+      rwa [inverse_apply x hx]
+    · unfold applyFact
+      rw [← TermMapping.apply_generalized_atom_compose', round_trip b (fun _ ht => ⟨b, hb, ht⟩)]
+      exact hb
+  · apply strong_of_compose_strong iso.inverse h B.terms B A B hom
+    intro f hf absent
+    unfold applyFact
+    rw [round_trip f hf]
+    exact absent
+  · intro x y hx hy eq
+    calc
+      x = h (iso.inverse x) := (apply_inverse x hx).symm
+      _ = h (iso.inverse y) := congrArg h eq
+      _ = y := apply_inverse y hy
+  · intro t ht
+    exact ⟨h t, map_mem_terms hom ht, inverse_apply t ht⟩
+
+/-- A homomorphism in the opposite direction ensures that the inverse
+fixes constants, even if the given homomorphism is not itself the inverse. -/
+theorem isIsomorphism.inverse_isIsomorphism_of_hom {A B : FactSet sig}
+    {h back : GroundTermMapping sig} (iso : h.isIsomorphism A B)
+    (hom_back : back.isHomomorphism B A) : iso.inverse.isIsomorphism B A := by
+  apply inverseMapping_isIsomorphism iso
+  intro c hc
+  simpa only [hom_back.left] using map_mem_terms hom_back hc
 
 end GroundTermMapping
 
@@ -337,58 +472,32 @@ theorem homSubset_fact_missing_means_term_missing_of_isWeakCore_of_finite
   rw [← terms_eq]
   exact t_mem_fs1
 
-/-- Given two fact sets A,B of which one is a weak and one is a strong core, if there are homomorphisms from A to B and B to A, then there exists an isomorphism from A to B, i.e. a strong homomorphisms that is injective and surjective. -/
+/-- A weak core and a strong core with homomorphisms in both directions
+admit isomorphisms in both directions. -/
 theorem every_weakCore_isomorphic_to_strongCore_of_hom_both_ways
     (sc : FactSet sig) (sc_strong : sc.isStrongCore)
     (wc : FactSet sig) (wc_weak : wc.isWeakCore)
     (h_sc_wc h_wc_sc : GroundTermMapping sig) (h_sc_wc_hom : h_sc_wc.isHomomorphism sc wc) (h_wc_sc_hom : h_wc_sc.isHomomorphism wc sc) :
-    ∃ (iso : GroundTermMapping sig), iso.isIsomorphism wc sc := by
+    ∃ f g : GroundTermMapping sig, f.isIsomorphism wc sc ∧ g.isIsomorphism sc wc := by
+  have ⟨strong, inj⟩ := wc_weak (h_sc_wc ∘ h_wc_sc)
+    (GroundTermMapping.isHomomorphism_compose _ _ wc sc wc h_wc_sc_hom h_sc_wc_hom)
+  have ⟨_, _, surj⟩ := sc_strong (h_wc_sc ∘ h_sc_wc)
+    (GroundTermMapping.isHomomorphism_compose _ _ sc wc sc h_sc_wc_hom h_wc_sc_hom)
+  have iso : h_wc_sc.isIsomorphism wc sc := by
+    refine ⟨h_wc_sc_hom, ?_, Function.injectiveSet_of_injectiveSet_compose inj, ?_⟩
+    · exact GroundTermMapping.strong_of_compose_strong h_wc_sc h_sc_wc wc.terms wc sc wc h_sc_wc_hom strong
+    · intro t ht
+      obtain ⟨u, hu, eq⟩ := surj t ht
+      exact ⟨h_sc_wc u, GroundTermMapping.map_mem_terms h_sc_wc_hom hu, eq⟩
+  exact ⟨h_wc_sc, iso.inverse, iso, iso.inverse_isIsomorphism_of_hom h_sc_wc_hom⟩
 
-  specialize wc_weak (h_sc_wc ∘ h_wc_sc) (by
-    apply GroundTermMapping.isHomomorphism_compose
-    . exact h_wc_sc_hom
-    . exact h_sc_wc_hom
-  )
-
-  specialize sc_strong (h_wc_sc ∘ h_sc_wc) (by
-    apply GroundTermMapping.isHomomorphism_compose
-    . exact h_sc_wc_hom
-    . exact h_wc_sc_hom
-  )
-
-  exists h_wc_sc
-  constructor
-  . exact h_wc_sc_hom
-  constructor
-  -- strong since h_sc_wc ∘ h_wc_sc is strong
-  . apply GroundTermMapping.strong_of_compose_strong h_wc_sc h_sc_wc wc.terms wc sc wc h_sc_wc_hom
-    exact wc_weak.left
-  constructor
-  -- injective since h_sc_wc ∘ h_wc_sc is injective
-  . exact Function.injectiveSet_of_injectiveSet_compose wc_weak.right
-  -- surjective since h_wc_sc ∘ h_sc_wc is surjective
-  . apply Function.surjectiveSet_of_surjectiveSet_of_superset
-    . exact Function.surjectiveSet_of_surjectiveSet_compose sc_strong.right.right
-    . intro t t_mem_image
-      simp only [Function.imageSet, Set.mem_map] at t_mem_image
-      rcases t_mem_image with ⟨arg, arg_mem, arg_eq⟩
-      rcases arg_mem with ⟨f, f_mem, f_eq⟩
-      exists (h_sc_wc.applyFact f)
-      constructor
-      . apply h_sc_wc_hom.right
-        rw [GroundTermMapping.mem_applyFactSet]
-        exists f
-      . unfold GroundTermMapping.applyFact
-        unfold TermMapping.apply_generalized_atom
-        rw [List.mem_map]
-        exists arg
-
-/-- Strong cores of fact sets are unique up to isomorphism. That is, consider a fact set $F$. A strong core $C$ for $F$ is a strong core that is also a homomorphic subset of $F$. Now every (other) homomorphic subset $C'$ of $F$ that is at least a weak core has an isomorphism into $C$. -/
+/-- A weak core and a strong core that are homomorphic subsets of the same
+fact set admit isomorphisms in both directions. -/
 theorem strongCore_unique_up_to_isomorphism_with_respect_to_weak_cores
     (fs : FactSet sig)
     (sc : FactSet sig) (sub_sc : sc.homSubset fs) (sc_strong : sc.isStrongCore)
     (wc : FactSet sig) (sub_wc : wc.homSubset fs) (wc_weak : wc.isWeakCore) :
-    ∃ (iso : GroundTermMapping sig), iso.isIsomorphism wc sc := by
+    ∃ f g : GroundTermMapping sig, f.isIsomorphism wc sc ∧ g.isIsomorphism sc wc := by
 
   rcases sub_sc with ⟨sub_sc, h_fs_sc, h_fs_sc_hom⟩
   rcases sub_wc with ⟨sub_wc, h_fs_wc, h_fs_wc_hom⟩
@@ -411,17 +520,62 @@ theorem strongCore_unique_up_to_isomorphism_with_respect_to_weak_cores
 
   exact every_weakCore_isomorphic_to_strongCore_of_hom_both_ways sc sc_strong wc wc_weak h_fs_wc h_fs_sc h_sc_wc_hom h_wc_sc_hom
 
-/-- Consider a `KnowledgeBase` and a universal model of the KB that is a strong core. Then every (other) universal model that is at least a weak core, is isomorphism to the strong core. -/
+/-- A weak core and a strong core that universally model the same knowledge
+base admit isomorphisms in both directions. -/
 theorem every_universal_weakCore_isomorphic_to_universal_strongCore
     {kb : KnowledgeBase sig}
     (sc : FactSet sig) (sc_universal : sc.universallyModelsKb kb) (sc_strong : sc.isStrongCore)
     (wc : FactSet sig) (wc_universal : wc.universallyModelsKb kb) (wc_weak : wc.isWeakCore) :
-    ∃ (iso : GroundTermMapping sig), iso.isIsomorphism wc sc := by
+    ∃ f g : GroundTermMapping sig, f.isIsomorphism wc sc ∧ g.isIsomorphism sc wc := by
 
   rcases sc_universal.right wc wc_universal.left with ⟨h_sc_wc, h_sc_wc_hom⟩
   rcases wc_universal.right sc sc_universal.left with ⟨h_wc_sc, h_wc_sc_hom⟩
 
   exact every_weakCore_isomorphic_to_strongCore_of_hom_both_ways sc sc_strong wc wc_weak h_sc_wc h_wc_sc h_sc_wc_hom h_wc_sc_hom
+
+/-- A retract `B` of a model `A` is a model. The composition `h ∘ back`
+fixes the terms of `B`, so rule witnesses preserve the frontier. -/
+theorem retraction_of_model_and_hom_both_ways_is_model {kb : KnowledgeBase sig} {A B : FactSet sig}
+    {h back : GroundTermMapping sig}
+    (hom : h.isHomomorphism A B) (hom_back : back.isHomomorphism B A)
+    (retract : h.right_inverse back B.terms) (model : A.modelsKb kb) :
+    B.modelsKb kb := by
+  have map_conj {X Y : FactSet sig} {f : GroundTermMapping sig}
+      (hf : f.isHomomorphism X Y) (s : GroundSubstitution sig)
+      (conj : FunctionFreeConjunction sig) (sub : (s.apply_function_free_conj conj).toSet ⊆ X) :
+      (GroundSubstitution.apply_function_free_conj (f ∘ s) conj).toSet ⊆ Y := by
+    rw [GroundSubstitution.apply_function_free_conj_compose_of_isIdOnConstants s f hf.left,
+      Function.comp_apply, ← TermMapping.apply_generalized_atom_set_toSet]
+    exact Set.subset_trans (f.apply_generalized_atom_set_subset_of_subset _ _ sub) hf.right
+  constructor
+  · intro f hf
+    have fixed : h.applyFact f = f :=
+      GroundTermMapping.applyFact_eq_self_of_isIdOnConstants_of_isFunctionFree hom.left
+        (kb.db.toFactSet.property.right f hf)
+    exact hom.right _ (GroundTermMapping.mem_applyFactSet.mpr ⟨f, model.left f hf, fixed.symm⟩)
+  · intro r hr s loaded
+    obtain ⟨i, hi, witnesses, frontier, head⟩ :=
+      model.right r hr (back ∘ s) (map_conj hom_back s r.body loaded)
+    refine ⟨i, hi, h ∘ witnesses, ?_, map_conj hom witnesses _ head⟩
+    intro v hv
+    rw [Function.comp_apply, frontier v hv, Function.comp_apply]
+    apply GroundTermMapping.right_inverse_iff.mp retract
+    obtain ⟨a, ha, hva⟩ := FunctionFreeConjunction.mem_vars.mp (r.frontier_subset_vars_body hv)
+    apply FactSet.terms_subset_of_subset loaded
+    rw [FactSet.mem_terms_toSet]
+    apply List.mem_flatMap_of_mem (TermMapping.apply_generalized_atom_mem_apply_generalized_atom_list _ _ _ ha)
+    exact List.mem_map.mpr ⟨.var v, hva, rfl⟩
+
+/-- Modelhood transfers in both directions along an isomorphism when a
+reverse homomorphism ensures that the inverse fixes constants. -/
+theorem iso_and_hom_back_of_model_is_model {kb : KnowledgeBase sig}
+    {A B : FactSet sig} {h back : GroundTermMapping sig}
+    (iso : h.isIsomorphism A B) (hom_back : back.isHomomorphism B A) :
+    A.modelsKb kb ↔ B.modelsKb kb := by
+  have inverse_hom := (iso.inverse_isIsomorphism_of_hom hom_back).left
+  constructor
+  · exact retraction_of_model_and_hom_both_ways_is_model iso.left inverse_hom iso.inverse_is_right_inverse
+  · exact retraction_of_model_and_hom_both_ways_is_model inverse_hom iso.left iso.inverse_is_left_inverse
 
 /-- Given a model of a `KnowledgeBase`, every strong core of the model is also a model. In general, this does *not* hold for weak cores (in the infinite setting). -/
 theorem strong_core_of_model_is_model
@@ -429,155 +583,13 @@ theorem strong_core_of_model_is_model
     (fs : FactSet sig) (fs_model : fs.modelsKb kb)
     (sc : FactSet sig) (sc_sub : sc.homSubset fs) (sc_strong : sc.isStrongCore) :
     sc.modelsKb kb := by
-
-  rcases sc_sub with ⟨sc_sub, h_fs_sc, h_fs_sc_hom⟩
-
-  have h_fs_sc_endo_sc : h_fs_sc.isHomomorphism sc sc := by
-    constructor
-    . exact h_fs_sc_hom.left
-    . apply Set.subset_trans (b := h_fs_sc.applyFactSet fs)
-      . apply TermMapping.apply_generalized_atom_set_subset_of_subset
-        exact sc_sub
-      . exact h_fs_sc_hom.right
-
-  specialize sc_strong h_fs_sc h_fs_sc_endo_sc
-
-  -- TODO: extract this into a general result; check which properties we really need and want here
-  have ex_inv : ∃ (inv : GroundTermMapping sig), (∀ t, t ∈ sc.terms -> (h_fs_sc (inv t)) = t) ∧ inv.isHomomorphism sc sc := by
-    let inv : GroundTermMapping sig := fun t =>
-      have dev := Classical.propDecidable (t ∈ sc.terms)
-      if t_mem : t ∈ sc.terms
-      then
-        Classical.choose (sc_strong.right.right t t_mem)
-      else
-        t
-
-    have inv_id : (∀ t, t ∈ sc.terms -> (h_fs_sc (inv t)) = t) := by
-      intro t t_mem
-      unfold inv
-      simp only [t_mem, ↓reduceDIte]
-      have spec := Classical.choose_spec (sc_strong.right.right t t_mem)
-      exact spec.right
-    exists inv
-
-    constructor
-    . exact inv_id
-    . constructor
-      . intro c
-        unfold inv
-        cases Classical.em (GroundTerm.const c ∈ sc.terms) with
-        | inr n_mem => simp [n_mem]
-        | inl mem =>
-          simp only [mem, ↓reduceDIte]
-          have spec := Classical.choose_spec (sc_strong.right.right (GroundTerm.const c) mem)
-          apply sc_strong.right.left
-          . exact spec.left
-          . exact mem
-          . rw [spec.right, h_fs_sc_hom.left]
-      . intro f f_mem
-        rw [GroundTermMapping.mem_applyFactSet] at f_mem
-        rcases f_mem with ⟨f', f'_mem, f_eq⟩
-        have strong := sc_strong.left
-        unfold GroundTermMapping.strong at strong
-        apply Classical.byContradiction
-        intro contra
-        apply strong f
-        . intro t t_mem
-          rw [f_eq] at t_mem
-          unfold GroundTermMapping.applyFact TermMapping.apply_generalized_atom at t_mem
-          rw [List.mem_map] at t_mem
-          rcases t_mem with ⟨t', t'_mem, t_eq⟩
-          have t'_mem : t' ∈ sc.terms := by exists f'
-          have spec := Classical.choose_spec (sc_strong.right.right t' t'_mem)
-          rw [← t_eq]
-          unfold inv
-          simp only [t'_mem, ↓reduceDIte]
-          exact spec.left
-        . exact contra
-        . rw [f_eq]
-          unfold GroundTermMapping.applyFact
-          rw [← TermMapping.apply_generalized_atom_compose']
-          have : TermMapping.apply_generalized_atom (h_fs_sc ∘ inv) f' = f' := by
-            apply TermMapping.apply_generalized_atom_eq_self_of_id_on_terms
-            intro t t_mem
-            rw [Function.comp_apply, inv_id]
-            exists f'
-          rw [this]
-          exact f'_mem
-  rcases ex_inv with ⟨inv, inv_id, inv_hom⟩
-
-  constructor
-  . intro f f_mem
-    have : h_fs_sc.applyFact f = f := by
-      have prop := kb.db.toFactSet.property.right
-      unfold FactSet.isFunctionFree at prop
-      unfold Fact.isFunctionFree at prop
-      specialize prop f f_mem
-      apply TermMapping.apply_generalized_atom_eq_self_of_id_on_terms
-      intro t t_mem
-      rcases (prop t t_mem) with ⟨c, t_eq⟩
-      rw [t_eq]
-      exact h_fs_sc_hom.left
-    rw [← this]
-    apply h_fs_sc_hom.right
-    apply TermMapping.apply_generalized_atom_mem_apply_generalized_atom_set
-    apply fs_model.left
-    exact f_mem
-  . intro r r_mem
-    intro subs loaded
-
-    have fs_models_rule := fs_model.right r r_mem (inv ∘ subs)
-    specialize fs_models_rule (by
-      apply Set.subset_trans (b := inv.applyFactSet sc)
-      . intro f f_mem
-        unfold GroundSubstitution.apply_function_free_conj at f_mem
-        unfold TermMapping.apply_generalized_atom_list at f_mem
-        rw [List.mem_toSet, List.mem_map] at f_mem
-        rcases f_mem with ⟨a, a_mem, f_eq⟩
-        rw [← GroundSubstitution.apply_function_free_atom.eq_def, GroundSubstitution.apply_function_free_atom_compose_of_isIdOnConstants _ _ inv_hom.left] at f_eq
-        rw [← f_eq]
-        apply TermMapping.apply_generalized_atom_mem_apply_generalized_atom_set
-        apply loaded
-        unfold GroundSubstitution.apply_function_free_conj
-        unfold TermMapping.apply_generalized_atom_list
-        rw [List.mem_toSet, List.mem_map]
-        exists a
-      . apply Set.subset_trans (b := sc)
-        . exact inv_hom.right
-        . exact sc_sub
-    )
-    rcases fs_models_rule with ⟨i, lt, subs', frontier_mapping, sub_mapping⟩
-
-    exists i, lt, (h_fs_sc ∘ subs')
-    constructor
-    . intro v v_mem
-      rw [Function.comp_apply]
-      rw [frontier_mapping v v_mem]
-      rw [Function.comp_apply]
-      rw [inv_id _ (by
-        have v_mem_body := r.frontier_subset_vars_body v_mem
-        rw [FunctionFreeConjunction.mem_vars] at v_mem_body; rcases v_mem_body with ⟨a, a_mem, v_mem_body⟩
-        apply FactSet.terms_subset_of_subset loaded
-        rw [FactSet.mem_terms_toSet]
-        apply List.mem_flatMap_of_mem (TermMapping.apply_generalized_atom_mem_apply_generalized_atom_list _ _ _ a_mem)
-        simp [TermMapping.apply_generalized_atom]
-        exists .var v
-      )]
-    . apply Set.subset_trans (b := h_fs_sc.applyFactSet fs)
-      . intro f f_mem
-        unfold GroundSubstitution.apply_function_free_conj at f_mem
-        unfold TermMapping.apply_generalized_atom_list at f_mem
-        rw [List.mem_toSet, List.mem_map] at f_mem
-        rcases f_mem with ⟨a, a_mem, f_eq⟩
-        rw [← GroundSubstitution.apply_function_free_atom.eq_def, GroundSubstitution.apply_function_free_atom_compose_of_isIdOnConstants _ _ h_fs_sc_hom.left] at f_eq
-        rw [← f_eq]
-        apply TermMapping.apply_generalized_atom_mem_apply_generalized_atom_set
-        apply sub_mapping
-        unfold GroundSubstitution.apply_function_free_conj
-        unfold TermMapping.apply_generalized_atom_list
-        rw [List.mem_toSet, List.mem_map]
-        exists a
-      . exact h_fs_sc_hom.right
+  obtain ⟨h, hom⟩ := sc_sub.right
+  have endo : h.isHomomorphism sc sc :=
+    ⟨hom.left, Set.subset_trans (h.apply_generalized_atom_set_subset_of_subset _ _ sc_sub.left) hom.right⟩
+  have iso : h.isIsomorphism sc sc := ⟨endo, sc_strong h endo⟩
+  have inv_iso := GroundTermMapping.inverseMapping_isIsomorphism iso (fun _ => id)
+  refine retraction_of_model_and_hom_both_ways_is_model hom ?_ iso.inverse_is_right_inverse fs_model
+  exact ⟨inv_iso.left.left, Set.subset_trans inv_iso.left.right sc_sub.left⟩
 
 /-- Building on top of the previous theorem, a strong core of a universal model is not only a model but also universal. -/
 theorem strong_core_of_universal_model_is_universal_model
@@ -585,17 +597,11 @@ theorem strong_core_of_universal_model_is_universal_model
     (fs : FactSet sig) (fs_univ_model : fs.universallyModelsKb kb)
     (sc : FactSet sig) (sc_sub : sc.homSubset fs) (sc_strong : sc.isStrongCore) :
     sc.universallyModelsKb kb := by
-  constructor
-  . exact strong_core_of_model_is_model fs fs_univ_model.left sc sc_sub sc_strong
-  . intro m m_model
-    rcases fs_univ_model.right m m_model with ⟨h, h_hom⟩
-    exists h
-    constructor
-    . exact h_hom.left
-    . apply Set.subset_trans (b := h.applyFactSet fs)
-      . apply TermMapping.apply_generalized_atom_set_subset_of_subset
-        exact sc_sub.left
-      . exact h_hom.right
+  have sc_model := strong_core_of_model_is_model fs fs_univ_model.left sc sc_sub sc_strong
+  refine ⟨sc_model, ?_⟩
+  intro m m_model
+  rcases fs_univ_model.right m m_model with ⟨h, h_hom⟩
+  refine ⟨h, h_hom.left, ?_⟩
+  exact Set.subset_trans (TermMapping.apply_generalized_atom_set_subset_of_subset _ _ _ sc_sub.left) h_hom.right
 
 end FactSet
-

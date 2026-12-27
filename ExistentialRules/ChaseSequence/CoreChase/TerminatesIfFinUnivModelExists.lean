@@ -352,78 +352,6 @@ theorem existsCoreChasePrefixOfRegularNode
       rw [next_facts]
       exact extend_hom
 
-/-- Transfer modelhood across an isomorphism when the reverse homomorphism
-ensures that every constant of the target also occurs in the source. -/
-private theorem modelsKbOfIsomorphicModel
-    {A B : FactSet sig} {h back : GroundTermMapping sig}
-    (iso : h.isIsomorphism A B) (hom_back : back.isHomomorphism B A)
-    (model : B.modelsKb kb) : A.modelsKb kb := by
-  classical
-  let inv : GroundTermMapping sig := fun t =>
-    if ht : t ∈ B.terms then Classical.choose (iso.right.right.right t ht) else t
-  have inv_spec {t : GroundTerm sig} (ht : t ∈ B.terms) :
-      inv t ∈ A.terms ∧ h (inv t) = t := by
-    simpa only [inv, ht, ↓reduceDIte] using Classical.choose_spec (iso.right.right.right t ht)
-  have inv_hom : inv.isHomomorphism B A := by
-    constructor
-    · intro c
-      by_cases hc : GroundTerm.const c ∈ B.terms
-      · have spec := inv_spec hc
-        have source_const : GroundTerm.const c ∈ A.terms := by
-          apply FactSet.terms_subset_of_subset hom_back.right
-          rw [GroundTermMapping.terms_applyFactSet, Set.mem_map]
-          exact ⟨_, hc, hom_back.left⟩
-        exact iso.right.right.left _ _ spec.left source_const (spec.right.trans iso.left.left.symm)
-      · simp [inv, hc]
-    · intro f hf
-      obtain ⟨b, hb, rfl⟩ := GroundTermMapping.mem_applyFactSet.mp hf
-      apply Classical.byContradiction
-      intro absent
-      refine iso.right.left _ ?_ absent ?_
-      · intro t ht
-        simp only [GroundTermMapping.applyFact, TermMapping.apply_generalized_atom, List.mem_map] at ht
-        obtain ⟨u, hu, rfl⟩ := ht
-        exact (inv_spec (show u ∈ B.terms from ⟨b, hb, hu⟩)).left
-      · have eq : h.applyFact (inv.applyFact b) = b := by
-          unfold GroundTermMapping.applyFact
-          rw [← TermMapping.apply_generalized_atom_compose']
-          apply TermMapping.apply_generalized_atom_eq_self_of_id_on_terms
-          intro t ht
-          exact (inv_spec (show t ∈ B.terms from ⟨b, hb, ht⟩)).right
-        rw [eq]
-        exact hb
-  have map_conj {X Y : FactSet sig} {f : GroundTermMapping sig}
-      (hom : f.isHomomorphism X Y) (s : GroundSubstitution sig)
-      (conj : FunctionFreeConjunction sig) (sub : (s.apply_function_free_conj conj).toSet ⊆ X) :
-      (GroundSubstitution.apply_function_free_conj (f ∘ s) conj).toSet ⊆ Y := by
-    rw [GroundSubstitution.apply_function_free_conj_compose_of_isIdOnConstants s f hom.left,
-      Function.comp_apply, ← TermMapping.apply_generalized_atom_set_toSet]
-    exact Set.subset_trans (f.apply_generalized_atom_set_subset_of_subset _ _ sub) hom.right
-  constructor
-  · intro f hf
-    have fixed : inv.applyFact f = f :=
-      GroundTermMapping.applyFact_eq_self_of_isIdOnConstants_of_isFunctionFree inv_hom.left
-        (kb.db.toFactSet.property.right f hf)
-    apply inv_hom.right
-    exact GroundTermMapping.mem_applyFactSet.mpr ⟨f, model.left f hf, fixed.symm⟩
-  · intro r hr s loaded
-    obtain ⟨i, hi, witnesses, frontier, head⟩ :=
-      model.right r hr (h ∘ s) (map_conj iso.left s r.body loaded)
-    refine ⟨i, hi, inv ∘ witnesses, ?_, map_conj inv_hom witnesses _ head⟩
-    intro v hv
-    change inv (witnesses v) = s v
-    rw [frontier v hv]
-    have in_A : s v ∈ A.terms := by
-      let trg : PreTrigger sig := ⟨r, s⟩
-      apply FactSet.terms_subset_of_subset (show trg.loaded A from loaded)
-      rw [FactSet.mem_terms_toSet, PreTrigger.mem_terms_mapped_body_iff]
-      exact Or.inr ⟨v, r.frontier_subset_vars_body hv, rfl⟩
-    have in_B : h (s v) ∈ B.terms := by
-      apply FactSet.terms_subset_of_subset iso.left.right
-      rw [GroundTermMapping.terms_applyFactSet, Set.mem_map]
-      exact ⟨s v, in_A, rfl⟩
-    exact iso.right.right.left _ _ (inv_spec in_B).left in_A (inv_spec in_B).right
-
 /-- The last core of an active finite prefix maps into any model of the knowledge base. -/
 theorem existsHomLastCoreToC
     (kb_det : kb.isDeterministic)
@@ -463,11 +391,11 @@ theorem existsTerminatingCoreChaseBranchOfModelCore
     Set.finite_of_subset_finite (scb.facts_finite_of_mem ⟨node, node_mem⟩) hC.right.left
   have C_strong : C.isStrongCore := C.isStrongCore_of_isWeakCore_of_finite hC.left C_finite
 
-  obtain ⟨iso, iso_is_isomorphism⟩ :=
+  obtain ⟨_, _, iso_last_C, _⟩ :=
     FactSet.every_weakCore_isomorphic_to_strongCore_of_hom_both_ways
       C C_strong (skel.last fin).core (skel.last fin).isWeakCore h back hom_C_last hom_last_C
   have last_model : (skel.last fin).core.modelsKb kb :=
-    modelsKbOfIsomorphicModel iso_is_isomorphism hom_C_last hmodel
+    (FactSet.iso_and_hom_back_of_model_is_model iso_last_C hom_C_last).mpr hmodel
 
   let ccb : CoreChaseBranch kb := {
     toChaseDerivation := {

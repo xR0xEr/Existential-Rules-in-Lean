@@ -282,6 +282,14 @@ abbrev applyFactSet (h : GroundTermMapping sig) : FactSet sig -> FactSet sig := 
 def isHomomorphism (h : GroundTermMapping sig) (A B : FactSet sig) : Prop :=
   isIdOnConstants h ∧ (h.applyFactSet A ⊆ B)
 
+/-- Applying a mapping that is the id on all constants on a function free fact does not change the fact as it only contains constants. -/
+theorem applyFact_eq_self_of_isIdOnConstants_of_isFunctionFree
+    {h : GroundTermMapping sig} (idOnConst : h.isIdOnConstants) : ∀ {f}, f.isFunctionFree -> h.applyFact f = f := by
+  intro f func_free
+  apply TermMapping.apply_generalized_atom_eq_self_of_id_on_terms
+  intro t t_mem; rcases func_free t t_mem with ⟨c, eq⟩
+  rw [eq]; exact idOnConst
+
 /-- Mapping a fact with the id term mapping yields the original fact. -/
 @[simp, grind = ]
 theorem applyFact_id {f : Fact sig} : applyFact id f = f := TermMapping.apply_generalized_atom_id f

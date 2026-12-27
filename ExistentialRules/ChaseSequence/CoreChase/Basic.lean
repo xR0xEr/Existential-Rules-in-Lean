@@ -26,14 +26,6 @@ variable {sig : Signature} [DecidableEq sig.P] [DecidableEq sig.C] [DecidableEq 
 
 namespace GroundTermMapping
 
-/-- Applying a mapping that is the id on all constants on a function free fact does not change the fact as it only contains constants. -/
-theorem applyFact_eq_self_of_isIdOnConstants_of_isFunctionFree
-    {h : GroundTermMapping sig} (idOnConst : h.isIdOnConstants) : ∀ {f}, f.isFunctionFree -> h.applyFact f = f := by
-  intro f func_free
-  apply TermMapping.apply_generalized_atom_eq_self_of_id_on_terms
-  intro t t_mem; rcases func_free t t_mem with ⟨c, eq⟩
-  rw [eq]; exact idOnConst
-
 /-- For two sets in a subset relation, the id mapping is always a homomorphism from the subset to its superset. -/
 theorem isHomomorphism_id_of_subset {A B : FactSet sig} (sub : A ⊆ B) : isHomomorphism id A B := by
   constructor
